@@ -1,0 +1,18 @@
+<mujoco>
+    <actuator>
+        <position name="FR_motor" joint="FR" kp="100" kv="0.08"/>
+        <position name="BR_motor" joint="BR" kp="100" kv="0.08"/>
+        <position name="FL_motor" joint="FL" kp="100" kv="0.08"/>
+        <position name="BL_motor" joint="BL" kp="100" kv="0.08"/>
+
+        <position name="FR_leg_motor" joint="FR_leg" kp="80" kv="0.08"/>
+        <position name="BR_leg_motor" joint="BR_leg" kp="80" kv="0.08"/>
+        <position name="FL_leg_motor" joint="FL_leg" kp="80" kv="0.08"/>
+        <position name="BL_leg_motor" joint="BL_leg" kp="80" kv="0.08"/>
+
+        <position name="FR_foot_motor" joint="FR_foot" kp="30" kv="0.08"/>
+        <position name="BR_foot_motor" joint="BR_foot" kp="30" kv="0.08"/>
+        <position name="FL_foot_motor" joint="FL_foot" kp="30" kv="0.08"/>
+        <position name="BL_foot_motor" joint="BL_foot" kp="30" kv="0.08"/>
+    </actuator>
+</mujoco>

@@ -1,0 +1,122 @@
+<mujoco model="Robodog">
+  <compiler angle="radian"/>
+
+  <default>
+    <!-- Sets default damping and frictionloss for all joints -->
+    <joint damping="0.001" frictionloss="0.001"/>
+
+    <default class="rubber_foot">
+      <geom friction="0.8 0.01 0.001" condim="3" rgba="0.5 0.1 0.1 1"/>
+    </default>
+  </default>
+
+  <asset>
+    <texture type="skybox" builtin="flat" rgb1="1 1 1" rgb2="1 1 1" width="512" height="512"/>
+    <texture name="grid" type="2d" builtin="checker" rgb1=".9 .4 .4" rgb2=".6 .7 .8" width="100" height="100"/>
+    <material name="grid" texture="grid" texrepeat="8 8" texuniform="true" reflectance="0.06"/>
+  </asset>
+
+  <visual> <quality shadowsize="1"/> </visual>
+
+  <worldbody>
+    <geom
+      name="ground"
+      type="plane"
+      size="10 10 0.04"
+      pos="0 0 0"
+      rgba="1 1 1 1"
+      material="grid"
+      friction="0.8 0.01 0.001"
+      condim="3"
+    />
+
+    <light directional="true" pos="0 0 3" dir="0 0 -1" ambient="0.4 0.4 0.4" diffuse="0.8 0.8 0.8"/>
+
+    <body name="base_link" pos="0 0 0.19">
+      <freejoint/>
+
+      <!--<joint name="chassis_z" type="slide" axis="0 0 1"/>--> 
+
+      <site name="imu_site" pos="0 0 0" quat="1 0 0 0"/>
+
+      <inertial pos="0 0 0" quat="0.707107 0 0 0.707107" mass="5.0" diaginertia="0.0048 0.00403333 0.00403333"/>
+
+      <geom size="0.108 0.057 0.0375" pos="0 0 0" type="box"/>
+      <geom size="0.0225 0.01 0.0375" pos="0.1305 0 0" type="box"/>
+      <geom size="0.0175 0.057 0.0375" pos="0.1705 0 0" type="box"/>
+      <geom size="0.0225 0.01 0.0375" pos="-0.1305 0 0" type="box"/>
+      <geom size="0.0175 0.057 0.0375" pos="-0.1705 0 0" type="box"/>
+      <body name="FR_Servo" pos="0.12675 -0.032 0">
+        <inertial pos="0 -0.01624 0" quat="0.5 0.5 -0.5 0.5" mass="0.9" diaginertia="0.000313765 0.000283663 0.000180835"/>
+        <joint name="FR" range="-1 1" axis="1 0 0"/>
+        <geom size="0.01875 0.02635 0.01585" pos="0 -0.01624 0" type="box"/>
+        <body name="FR_upper_leg" pos="0 -0.06109 0">
+          <inertial pos="0 0 -0.05259" mass="0.2" diaginertia="0.000284903 0.000276788 3.75182e-05"/>
+          <joint name="FR_leg" range="-1.5 1.5" axis="0 1 0"/>
+          <geom size="0.01485 0.0185 0.0627" pos="0 0 -0.05259" type="box"/>
+          <body name="FR_lower_leg" pos="0 -0.0232435 -0.10518">
+            <inertial pos="0 0 -0.0805" quat="0.707107 0 0 0.707107" mass="0.2" diaginertia="0.0002747 0.000270313 1.11375e-05"/>
+            <joint name="FR_foot" range="-1.5 1.5" axis="0 1 0"/>
+            <geom size="0.0105 0.0047435 0.055" pos="0 0 -0.053" type="box"/>
+            <geom class="rubber_foot" size="0.015" pos="0 0 -0.108"/>
+          </body>
+        </body>
+      </body>
+      <body name="BR_Servo" pos="-0.12675 -0.032 0">
+        <inertial pos="0 -0.01624 0" quat="0.5 0.5 -0.5 0.5" mass="0.9" diaginertia="0.000313765 0.000283663 0.000180835"/>
+        <joint name="BR" range="-1 1" axis="1 0 0"/>
+        <geom size="0.01875 0.02635 0.01585" pos="0 -0.01624 0" type="box"/>
+        <body name="BR_upper_leg" pos="0 -0.06109 0">
+          <inertial pos="0 0 -0.05259" mass="0.2" diaginertia="0.000284903 0.000276788 3.75182e-05"/>
+          <joint name="BR_leg" range="-1.5 1.5" axis="0 1 0"/>
+          <geom size="0.01485 0.0185 0.0627" pos="0 0 -0.05259" type="box"/>
+          <body name="BR_lower_leg" pos="0 -0.0232435 -0.10518">
+            <inertial pos="0 0 -0.0805" quat="0.707107 0 0 0.707107" mass="0.2" diaginertia="0.0002747 0.000270313 1.11375e-05"/>
+            <joint name="BR_foot" range="-1.5 1.5" axis="0 1 0"/>
+            <geom size="0.0105 0.0047435 0.055" pos="0 0 -0.053" type="box"/>
+            <geom class="rubber_foot" size="0.015" pos="0 0 -0.108"/>
+          </body>
+        </body>
+      </body>
+      <body name="FL_Servo" pos="0.12675 0.032 0">
+        <inertial pos="0 0.01624 0" quat="0.5 0.5 -0.5 0.5" mass="0.9" diaginertia="0.000313765 0.000283663 0.000180835"/>
+        <joint name="FL" range="-1 1" axis="1 0 0"/>
+        <geom size="0.01875 0.02635 0.01585" pos="0 0.01624 0" type="box"/>
+        <body name="FL_upper_leg" pos="0 0.06109 0">
+          <inertial pos="0 0 -0.05259" mass="0.2" diaginertia="0.000284903 0.000276788 3.75182e-05"/>
+          <joint name="FL_leg" range="-1.5 1.5" axis="0 1 0"/>
+          <geom size="0.01485 0.0185 0.0627" pos="0 0 -0.05259" type="box"/>
+          <body name="FL_lower_leg" pos="0 0.0232435 -0.10518">
+            <inertial pos="0 0 -0.0805" quat="0.707107 0 0 0.707107" mass="0.2" diaginertia="0.0002747 0.000270313 1.11375e-05"/>
+            <joint name="FL_foot" range="-1.5 1.5" axis="0 1 0"/>
+            <geom size="0.0105 0.0047435 0.055" pos="0 0 -0.053" type="box"/>
+            <geom class="rubber_foot" size="0.015" pos="0 0 -0.108"/>
+          </body>
+        </body>
+      </body>
+      <body name="BL_Servo" pos="-0.12675 0.032 0">
+        <inertial pos="0 0.01624 0" quat="0.5 0.5 -0.5 0.5" mass="0.9" diaginertia="0.000313765 0.000283663 0.000180835"/>
+        <joint name="BL" range="-1 1" axis="1 0 0"/>
+        <geom size="0.01875 0.02635 0.01585" pos="0 0.01624 0" type="box"/>
+        <body name="BL_upper_leg" pos="0 0.06109 0">
+          <inertial pos="0 0 -0.05259" mass="0.2" diaginertia="0.000284903 0.000276788 3.75182e-05"/>
+          <joint name="BL_leg" range="-1.5 1.5" axis="0 1 0"/>
+          <geom size="0.01485 0.0185 0.0627" pos="0 0 -0.05259" type="box"/>
+          <body name="BL_lower_leg" pos="0 0.0232435 -0.10518">
+            <inertial pos="0 0 -0.0805" quat="0.707107 0 0 0.707107" mass="0.2" diaginertia="0.0002747 0.000270313 1.11375e-05"/>
+            <joint name="BL_foot" range="-1.5 1.5" axis="0 1 0"/>
+            <geom size="0.0105 0.0047435 0.055" pos="0 0 -0.053" type="box"/>
+            <geom class="rubber_foot" size="0.015" pos="0 0 -0.108"/>
+          </body>
+        </body>
+      </body>
+    </body>
+  </worldbody>
+
+  <sensor>
+    <accelerometer name="imu_acc"                    site="imu_site" noise="0.05"  cutoff="0"/>
+    <gyro          name="imu_gyro"                   site="imu_site" noise="0.01"  cutoff="0"/>
+    <framequat     name="imu_quat" objtype="site" objname="imu_site" noise="0.001" cutoff="0"/>
+  </sensor>
+
+</mujoco>

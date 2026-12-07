@@ -1,0 +1,26 @@
+services:
+  sim:
+    build:
+      dockerfile: dockerfile
+    image: pluto:latest
+    container_name: pluto_sim
+    restart: "no"
+    
+    volumes:
+      - /tmp/.X11-unix:/tmp/.X11-unix
+      - ./config:/pluto/config:ro
+
+    devices:
+      - /dev/dri:/dev/dri
+
+    environment:
+      RMW_IMPLEMENTATION: rmw_cyclonedds_cpp
+      DISPLAY: ${DISPLAY:-null}
+      QT_X11_NO_MITSHM: 1
+          
+    tty: true
+    stop_signal: SIGINT
+    network_mode: "host"
+
+    working_dir: /pluto
+    command: python3 config/launch_sim.py

@@ -1,0 +1,94 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://ros.org/wiki/xacro" name="Pluto">
+
+  <material name="red"><color rgba="1 0 0 1.0"/></material>
+  <material name="black"><color rgba="0 0 0 1.0"/></material>
+
+  <xacro:macro name="box_link" params="name size_x size_y size_z xyz color mass">
+    <link name="${name}">
+      <inertial>
+        <origin xyz="${xyz}" rpy="0 0 0"/>
+        <mass value="${mass}" />
+        <inertia ixx="${(1/12) * mass * (size_y*size_y+size_z*size_z)}" ixy="0.0" ixz="0.0"
+                 iyy="${(1/12) * mass * (size_x*size_x+size_z*size_z)}" iyz="0.0"
+                 izz="${(1/12) * mass * (size_x*size_x+size_y*size_y)}" />
+      </inertial>
+
+      <collision>
+        <origin xyz="${xyz}" rpy="0 0 0"/>
+        <geometry>
+          <box size="${size_x} ${size_y} ${size_z}"/>
+        </geometry>
+        <material name="${color}"/>
+      </collision>
+    </link>
+  </xacro:macro>
+
+
+  <xacro:macro name="leg" params="prefix sign_x sign_y">
+
+    <joint name="${prefix}_abad_joint" type="revolute">
+      <origin xyz="${sign_x * 0.12675} ${sign_y * 0.032} 0.0" rpy="0 0 0"/>
+      <parent link="base_link"/>
+      <child link="${prefix}_hip_abad_link"/>
+      <axis xyz="1 0 0"/>
+      <limit lower="-1.0" upper="1.0" effort="10" velocity="0.2"/>
+    </joint>
+
+    <xacro:box_link name="${prefix}_hip_abad_link" mass="0.9" size_x="0.0375" size_y="0.0527" size_z="0.0317" xyz="0 ${sign_y*0.01624} 0" color="black"/>
+
+    <joint name="${prefix}_hip_joint" type="revolute">
+      <origin xyz="0.0 ${sign_y * 0.0843335} 0.0" rpy="0 0 0"/>
+      <parent link="${prefix}_hip_abad_link"/>
+      <child link="${prefix}_thigh_link"/>
+      <axis xyz="0 1 0"/>
+      <limit lower="-2.5" upper="2.5" effort="10" velocity="0.2"/>
+    </joint>
+
+    <xacro:box_link name="${prefix}_thigh_link" mass="0.2" size_x="0.0297" size_y="0.037" size_z="0.1254" xyz="0 0 -0.05259" color="black"/>
+
+    <joint name="${prefix}_knee_joint" type="revolute">
+      <origin xyz="0 0 -0.10518" rpy="0 0 0"/>
+      <parent link="${prefix}_thigh_link"/>
+      <child  link="${prefix}_shin_link"/>
+      <axis xyz="0 1 0"/>
+      <limit lower="-2.5" upper="-0.1" effort="10" velocity="0.2"/>
+    </joint>
+
+    <xacro:box_link name="${prefix}_shin_link" mass="0.1" size_x="0.021" size_y="0.009487" size_z="0.110" xyz="0 0 -0.053" color="black"/>
+
+
+    <joint name="${prefix}_paw_joint" type="fixed">
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <parent link="${prefix}_shin_link"/>
+      <child link="${prefix}_paw_link"/>
+    </joint>
+
+    <link name="${prefix}_paw_link">
+      <collision>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <geometry>
+          <sphere radius="0.015"/>
+        </geometry>
+        <material name="red"/>
+      </collision>
+    </link>
+
+    <joint name="${prefix}_paw_outer_joint" type="fixed">
+      <origin xyz="0 0 -0.015" rpy="0 0 0"/>
+      <parent link="${prefix}_paw_link"/>
+      <child link="${prefix}_paw_outer_link"/>
+    </joint>
+
+    <link name="${prefix}_paw_outer_link"></link>
+
+  </xacro:macro>
+
+  <xacro:box_link name="base_link" mass="5.0" size_x="0.216" size_y="0.114" size_z="0.075" xyz="0 0 0" color="green"/>
+
+  <xacro:leg prefix="FL" sign_x=" 1" sign_y=" 1"/>
+  <xacro:leg prefix="FR" sign_x=" 1" sign_y="-1"/>
+  <xacro:leg prefix="BL" sign_x="-1" sign_y=" 1"/>
+  <xacro:leg prefix="BR" sign_x="-1" sign_y="-1"/>
+
+</robot>

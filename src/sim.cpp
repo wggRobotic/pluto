@@ -1,0 +1,239 @@
+#include "control/control_loop.hpp"
+
+#include <mujoco/mujoco.h>
+#include <simulate/glfw_adapter.h>
+#include <simulate/simulate.h>
+#include <simulate/array_safety.h>
+
+namespace mj  = ::mujoco;
+namespace mju = ::mujoco::sample_util;
+
+std::atomic_int interrupt = 0;
+void handle_sigint(int sig) {printf("Caught interrupt, exiting ... \n"); fflush(stdout); interrupt.store(1);}
+
+class Simulator : public Logger, ParameterSpace
+{
+public:
+    std::thread gui_thread;
+    mjvCamera cam; mjvOption opt; mjvPerturb pert;
+
+    mjModel* m = nullptr;
+    mjData*  d = nullptr;
+
+    std::unique_ptr<mj::Simulate> sim;
+
+    std::atomic<bool> sim_created{false};
+    std::string robot_path;
+
+    struct
+    {
+        int acc_id, gyro_id, quat_id;
+        int acc_addr, gyro_addr, quat_addr;
+    } imu;
+
+    struct
+    {
+        std::string name;
+        int aid, jid, ctrl_adr;
+        double initial_pos;
+    } actuators[12];
+
+    std::shared_ptr<ControlLoop> loop;
+    std::shared_ptr<Communicator> com;
+
+    double imu_dt, imu_timer = 0.0, dt;
+    uint32_t read_to_write_steps, post_write_steps, period_steps, mpc_delay_steps, mpc_delay_step_counter = 0, step_counter = 0;
+
+    TrajectoryPoint imu_data;
+
+    void step()
+    {
+        if ((imu_timer += dt) >= imu_dt)
+        {
+            imu_timer = fmod(imu_timer, imu_dt);
+            imu_data.ang_vel = Eigen::Vector3d(d->sensordata[imu.gyro_addr], d->sensordata[imu.gyro_addr+1], d->sensordata[imu.gyro_addr+2]);
+            imu_data.lin_acc = Eigen::Vector3d(d->sensordata[imu.acc_addr],  d->sensordata[imu.acc_addr +1], d->sensordata[imu.acc_addr +2]);
+            imu_data.pose.so3().setQuaternion(Eigen::Quaterniond(d->sensordata[imu.quat_addr], d->sensordata[imu.quat_addr+1], d->sensordata[imu.quat_addr+2], d->sensordata[imu.quat_addr+3]));
+        }
+
+        if (step_counter % period_steps == 0)
+        {
+            JointStates js;
+
+            for (uint32_t i = 0; i < 12; i++)
+            {
+                int qpos_adr = m->jnt_qposadr[actuators[i].jid];
+                int dof_adr  = m->jnt_dofadr[actuators[i].jid];
+
+                js.legs[i/3].pos[i%3]    = d->qpos[qpos_adr];
+                js.legs[i/3].vel[i%3]    = d->qvel[dof_adr];
+                js.legs[i/3].torque[i%3] = d->qfrc_actuator[dof_adr];
+            }
+            loop->iteration(imu_data, js, d->time);
+        }
+
+        step_counter = (step_counter+1) % period_steps;
+        mj_step(m, d);
+        if (auto message = Diverged(m->opt.disableflags, d)) {sim->run = 0; mju::strcpy_arr(sim->load_error, message);}
+        sim->AddToHistory();
+    }
+
+    Simulator(const std::shared_ptr<ParameterManager>& pm) : Logger("simulator"), ParameterSpace(pm) {}
+
+    const char* Diverged(int disableflags, const mjData* d)
+    {
+        if (disableflags & mjDSBL_AUTORESET)
+            for (mjtWarning w : {mjWARN_BADQACC, mjWARN_BADQVEL, mjWARN_BADQPOS})
+            if (d->warning[w].number > 0)
+                return mju_warningText(w, d->warning[w].lastinfo);
+
+        return nullptr;
+    }
+
+    bool init()
+    {
+        imu_dt = 1.0 / parameter("sim.imu_frequency").asDouble().get(100.0);
+        dt = parameter("sim.dt").asDouble().get(0.001);
+
+        read_to_write_steps = parameter("sim.steps.read_to_write").asInt().get(5);
+        post_write_steps =    parameter("sim.steps.post_write")   .asInt().get(5);
+        mpc_delay_steps =     parameter("sim.steps.mpc_delay")    .asInt().get(4);
+
+        period_steps = read_to_write_steps + post_write_steps;
+
+        com = Communicator::create_communicator(pm);
+        if (!com) LOG_RETURN_FALSE("ERROR: Failed to create communicator");
+        loop = std::make_shared<ControlLoop>(pm, com);
+        if (!loop->create()) LOG_RETURN_FALSE("ERROR: Failed to create Control Loop");
+
+        Log("MuJoCo version %s", mj_versionString());
+        if (mjVERSION_HEADER != mj_version()) LOG_RETURN_FALSE("Headers and library have different versions");
+
+        const int kErrorLength = 1024; char loadError[kErrorLength] = "";
+
+        mjVFS vfs; mj_defaultVFS(&vfs);
+        mjSpec* spec = mj_parse(parameter("sim.model_path").asString().get("error_path").c_str(), nullptr, &vfs, loadError, kErrorLength);
+
+        if (!spec) Log("ERROR: Could not parse model: %s", loadError);
+        else
+        {
+            if (!(m = mj_compile(spec, &vfs))) Log(mjs_getError(spec));
+            mj_deleteSpec(spec);
+        }
+        mj_deleteVFS(&vfs);
+
+        if (!spec || !m) return false;
+        if (!(d = mj_makeData(m))) { mj_deleteModel(m); LOG_RETURN_FALSE("ERROR: Failed to create model data"); }
+
+        // actuators
+        auto actuator_names = parameter("sim.actuators").asStringArray().getStrict();
+        auto initial_positions = parameter("sim.initial_positions").asDoubleArray().get({0,0,0,0,0,0,0,0,0,0,0,0});
+
+        if (!actuator_names) {Log("ERROR: parameter sim.actuators not set"); goto error;}
+        if (actuator_names->size() < 12) {Log("ERROR: Only gave %lld actuator names instead of 12", actuator_names->size()); goto error;}
+        if (initial_positions.size() < 12) {Log("ERROR: Only gave %lld initial positions instead of 12", actuator_names->size()); goto error;}
+
+        for (uint32_t i = 0; i < 12; i++)
+        {
+            actuators[i].name = actuator_names->at(i);
+            actuators[i].initial_pos = initial_positions[i];
+
+            if ((actuators[i].aid = mj_name2id(m, mjOBJ_ACTUATOR, actuators[i].name.c_str())) == -1)
+            { Log("ERROR: Did not find actuator %s in mjcf", actuators[i].name.c_str()); goto error; }
+
+            actuators[i].jid = m->actuator_trnid[2 * actuators[i].aid];
+
+            if (int ctrl_num = m->actuator_ctrlnum[actuators[i].aid]; ctrl_num != 1)
+            { Log("ERROR: actuator %s has %d control interfaces", actuators[i].name.c_str(), ctrl_num); goto error;}
+
+            actuators[i].ctrl_adr = m->actuator_ctrladr[actuators[i].aid];
+        }
+
+        // IMU
+        if ((imu.acc_id  = mj_name2id(m, mjOBJ_SENSOR, "imu_acc")) < 0) {Log("ERROR: Accelerometer imu_acc does not exist"); goto error;}
+        if ((imu.gyro_id = mj_name2id(m, mjOBJ_SENSOR, "imu_gyro")) < 0) {Log("ERROR: Gyroscope imu_gyro does not exist"); goto error;}
+        if ((imu.quat_id = mj_name2id(m, mjOBJ_SENSOR, "imu_quat")) < 0) {Log("ERROR: Orientation sensor imu_quat does not exist"); goto error;}
+
+        imu.acc_addr  = m->sensor_adr[imu.acc_id]; imu.gyro_addr = m->sensor_adr[imu.gyro_id]; imu.quat_addr = m->sensor_adr[imu.quat_id];
+
+        return true;
+
+    error:
+        mj_deleteData(d);
+        mj_deleteModel(m);
+        return false;
+    }
+
+    void run()
+    {
+        if (!init()) return;
+
+        double pos_mode = parameter("sim.pos_mode").asBool().get(false);
+
+        gui_thread = std::thread([this](){
+            mjv_defaultCamera(&cam); mjv_defaultOption(&opt); mjv_defaultPerturb(&pert);
+
+            sim = std::make_unique<mj::Simulate>(std::make_unique<mj::GlfwAdapter>(), &cam, &opt, &pert, false);
+            sim->ui1_enable = false;
+
+            sim_created.store(true);
+            sim->RenderLoop();
+        });
+        while (!sim_created.load()) common::sleep(0.001);
+        sim->Load(m, d, robot_path.c_str());
+
+        signal(SIGINT, handle_sigint);
+
+        double last_time = 0;
+
+        while (sim->exitrequest.load() != 2 && interrupt.load() == 0)
+        {
+            sim->droploadrequest.exchange(0); sim->uiloadrequest.exchange(0);
+        
+            if (sim->run)
+            {
+                double this_time = common::get_monotonic_time();
+                double delta = this_time - last_time;
+                double period_length = dt * 100.0 / sim->percentRealTime[sim->real_time_index];
+
+                if (delta < period_length) {common::sleep(period_length - delta); last_time += period_length;}
+                else last_time = this_time;
+            }
+            else
+            {
+                common::sleep(0.05);
+            }
+
+            std::unique_lock<std::recursive_mutex> lock(sim->mtx);
+
+            m->opt.timestep = dt;
+
+            if (d->time == 0.0)
+            {
+                for (uint32_t i = 0; i < 12; i++) d->qpos[m->jnt_qposadr[actuators[i].jid]] = actuators[i].initial_pos;
+
+                mj_forward(m, d);
+            }
+
+            if (sim->run) step();
+            else
+            {
+            }
+           
+        }
+
+        sim->exitrequest.store(1);
+        gui_thread.join();
+
+        mj_deleteData(d);
+        mj_deleteModel(m);
+    }
+
+};
+
+
+void sim_main(const std::shared_ptr<ParameterManager>& pm)
+{
+    Simulator sim(pm);
+    sim.run();
+}
