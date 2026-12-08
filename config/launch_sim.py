@@ -26,10 +26,10 @@ def main():
         "ros.description_wait_tries" : 3,
 
         "joint_names" : [
-            "FL_abad_joint", "FL_hip_joint", "FL_knee_joint",
-            "FR_abad_joint", "FR_hip_joint", "FR_knee_joint",
-            "BL_abad_joint", "BL_hip_joint", "BL_knee_joint",
-            "BR_abad_joint", "BR_hip_joint", "BR_knee_joint",
+            "FL_hip_joint", "FL_shoulder_joint", "FL_knee_joint",
+            "FR_hip_joint", "FR_shoulder_joint", "FR_knee_joint",
+            "BL_hip_joint", "BL_shoulder_joint", "BL_knee_joint",
+            "BR_hip_joint", "BR_shoulder_joint", "BR_knee_joint",
         ],
 
         "foot_link_names" : ["FL_paw_link", "FR_paw_link", "BL_paw_link", "BR_paw_link"],

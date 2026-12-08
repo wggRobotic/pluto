@@ -10,14 +10,16 @@ struct TrajectoryPoint
     Eigen::Vector3d ang_vel{0,0,0}, ang_acc{0,0,0};
 };
 
+struct LegGaitState
+{
+    bool stance;
+    double phase_in, speed;
+    Eigen::Vector3d swing_target;
+};
+
 struct GaitState
 {
-    struct GaitLegState
-    {
-        bool stance;
-        double phase_in, speed;
-        Eigen::Vector3d swing_target;
-    } legs[4];
+    LegGaitState legs[4];   
 };
 
 struct JointStates { struct { Eigen::Vector3d pos, vel, torque;} legs[4]; };

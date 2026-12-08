@@ -27,19 +27,19 @@
 
   <xacro:macro name="leg" params="prefix sign_x sign_y">
 
-    <joint name="${prefix}_abad_joint" type="revolute">
+    <joint name="${prefix}_hip_joint" type="revolute">
       <origin xyz="${sign_x * 0.12675} ${sign_y * 0.032} 0.0" rpy="0 0 0"/>
       <parent link="base_link"/>
-      <child link="${prefix}_hip_abad_link"/>
+      <child link="${prefix}_hip_link"/>
       <axis xyz="1 0 0"/>
       <limit lower="-1.0" upper="1.0" effort="10" velocity="0.2"/>
     </joint>
 
-    <xacro:box_link name="${prefix}_hip_abad_link" mass="0.9" size_x="0.0375" size_y="0.0527" size_z="0.0317" xyz="0 ${sign_y*0.01624} 0" color="black"/>
+    <xacro:box_link name="${prefix}_hip_link" mass="0.9" size_x="0.0375" size_y="0.0527" size_z="0.0317" xyz="0 ${sign_y*0.01624} 0" color="black"/>
 
-    <joint name="${prefix}_hip_joint" type="revolute">
+    <joint name="${prefix}_shoulder_joint" type="revolute">
       <origin xyz="0.0 ${sign_y * 0.0843335} 0.0" rpy="0 0 0"/>
-      <parent link="${prefix}_hip_abad_link"/>
+      <parent link="${prefix}_hip_link"/>
       <child link="${prefix}_thigh_link"/>
       <axis xyz="0 1 0"/>
       <limit lower="-2.5" upper="2.5" effort="10" velocity="0.2"/>
