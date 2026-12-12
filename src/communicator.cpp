@@ -2,7 +2,12 @@
 
 #include <rclcpp/rclcpp.hpp>
 #include <std_msgs/msg/string.hpp>
+#include <std_msgs/msg/float64.hpp>
 #include <sensor_msgs/msg/joint_state.hpp>
+#include <geometry_msgs/msg/twist_stamped.hpp>
+#include <geometry_msgs/msg/pose_stamped.hpp>
+#include <geometry_msgs/msg/pose_array.hpp>
+#include <trajectory_msgs/msg/multi_dof_joint_trajectory.hpp>
 
 class ROSCommunicator : public Communicator, Logger, ParameterSpace
 {
@@ -11,10 +16,51 @@ public:
     {
         rclcpp::init(0, NULL, rclcpp::InitOptions(), rclcpp::SignalHandlerOptions::None);
         
+        cmd_timeout = parameter("cmd_timeout").asDouble().get(0.5);
+
         node = std::make_shared<rclcpp::Node>("pluto_walking");
         description_sub = node->create_subscription<std_msgs::msg::String>("robot_description", rclcpp::QoS(1).transient_local(), 
             [this](std_msgs::msg::String::ConstSharedPtr msg) {Log("Received description"); description.set(msg->data);}
         );
+
+        gait_type_sub = node->create_subscription<std_msgs::msg::String>("gait_mode", 1, 
+            [this](std_msgs::msg::String::ConstSharedPtr msg) {
+                     if (msg->data == "stand") gait_type.store(GaitType::TROT);
+                else if (msg->data == "trot")  gait_type.store(GaitType::TROT);
+                else if (msg->data == "walk")  gait_type.store(GaitType::WALK);
+            }
+        );
+
+        gait_duration_sub = node->create_subscription<std_msgs::msg::Float64>("gait_duration", 1, 
+            [this](std_msgs::msg::Float64::ConstSharedPtr msg) {gait_duration.store(msg->data);}
+        );
+
+        twist_sub = node->create_subscription<geometry_msgs::msg::TwistStamped>("cmd_vel", 1, 
+            [this](geometry_msgs::msg::TwistStamped::ConstSharedPtr msg) {
+                if (rclcpp::Time(msg->header.stamp).seconds() + cmd_timeout > common::get_time()) twist_msg.set(*msg);
+            }
+        );
+
+        pose_sub = node->create_subscription<geometry_msgs::msg::PoseStamped>("cmd_pose", 1, 
+            [this](geometry_msgs::msg::PoseStamped::ConstSharedPtr msg) {
+                if (rclcpp::Time(msg->header.stamp).seconds() + cmd_timeout > common::get_time()) pose_msg.set(*msg);
+            }
+        );
+
+        target_trajectories_pub = node->create_publisher<trajectory_msgs::msg::MultiDOFJointTrajectory>("debug/target_foot_trajectories", 1);
+        current_trajectories_pub = node->create_publisher<trajectory_msgs::msg::MultiDOFJointTrajectory>("debug/current_foot_trajectories", 1);
+        target_trajectories_msg.points.resize(4); current_trajectories_msg.points.resize(4);
+        for (uint32_t i = 0; i < 4; i++)
+        {
+            target_trajectories_msg.points[i].transforms.resize(1);    current_trajectories_msg.points[i].transforms.resize(1);
+            target_trajectories_msg.points[i].velocities.resize(1);    current_trajectories_msg.points[i].velocities.resize(1);
+            target_trajectories_msg.points[i].accelerations.resize(1); current_trajectories_msg.points[i].accelerations.resize(1);
+        }
+        
+        mpc_ground_forces_pub      = node->create_publisher<geometry_msgs::msg::PoseArray>("debug/mpc_ground_forces", 1);
+        target_joint_torques_pub   = node->create_publisher<geometry_msgs::msg::PoseArray>("debug/target_joint_torques", 1);
+        target_joint_positions_pub = node->create_publisher<geometry_msgs::msg::PoseArray>("debug/target_joint_positions", 1);
+        mpc_ground_forces_msg.poses.resize(4); target_joint_torques_msg.poses.resize(4); target_joint_positions_msg.poses.resize(4);
 
         joint_state_pub = node->create_publisher<sensor_msgs::msg::JointState>("joint_states", 1);
 
@@ -23,12 +69,27 @@ public:
     virtual ~ROSCommunicator() {rclcpp::shutdown(); spin_thread.join();};
 
     std::thread spin_thread;
-
     rclcpp::Node::SharedPtr node;
+
     rclcpp::Subscription<std_msgs::msg::String>::SharedPtr description_sub;
+    common::Atomic<std::string> description;
+
+    rclcpp::Subscription<std_msgs::msg::String>::SharedPtr gait_type_sub; rclcpp::Subscription<std_msgs::msg::Float64>::SharedPtr gait_duration_sub;
+    std::atomic<int32_t> gait_type{GaitType::STAND}; std::atomic<double> gait_duration{1.0};
+
+    rclcpp::Subscription<geometry_msgs::msg::TwistStamped>::SharedPtr twist_sub;
+    rclcpp::Subscription<geometry_msgs::msg::PoseStamped>::SharedPtr pose_sub;
+    common::Atomic<geometry_msgs::msg::TwistStamped> twist_msg; common::Atomic<geometry_msgs::msg::PoseStamped> pose_msg;
+    double cmd_timeout;
+
+    rclcpp::Publisher<trajectory_msgs::msg::MultiDOFJointTrajectory>::SharedPtr target_trajectories_pub, current_trajectories_pub;
+    trajectory_msgs::msg::MultiDOFJointTrajectory target_trajectories_msg, current_trajectories_msg;
+
+    rclcpp::Publisher<geometry_msgs::msg::PoseArray>::SharedPtr mpc_ground_forces_pub, target_joint_torques_pub, target_joint_positions_pub;
+    geometry_msgs::msg::PoseArray mpc_ground_forces_msg, target_joint_torques_msg, target_joint_positions_msg;
+
     rclcpp::Publisher<sensor_msgs::msg::JointState>::SharedPtr joint_state_pub;
     sensor_msgs::msg::JointState joint_state_msg;
-    common::Atomic<std::string> description;
 
     virtual std::string get_description() override
     {
@@ -44,6 +105,83 @@ public:
             Log("Waiting for description ... (%d)", i+1);
         }
         return "";
+    }
+
+    virtual double get_gait_duration() override {return gait_duration.load();}
+    virtual GaitType get_gait_type() override {return (GaitType)gait_type.load();}
+
+    virtual TrajectoryPoint get_cmd() override
+    {
+        TrajectoryPoint p;
+        auto twist = twist_msg.get();
+        auto pose = pose_msg.get();
+
+        p.pose.translation() = Eigen::Vector3d(pose.pose.position.x, pose.pose.position.y, pose.pose.position.z);
+        p.pose.so3().setQuaternion(Eigen::Quaterniond(pose.pose.orientation.w, pose.pose.orientation.x, pose.pose.orientation.y, pose.pose.orientation.z));
+
+        if (rclcpp::Time(twist.header.stamp).seconds() + cmd_timeout > common::get_time())
+        { p.lin_vel[0] = twist.twist.linear.x; p.lin_vel[1] = twist.twist.linear.y; p.ang_vel[2] = twist.twist.angular.z; }
+
+        return p;
+    }
+
+    static inline void trajectory_point_to_ros(TrajectoryPoint& point, trajectory_msgs::msg::MultiDOFJointTrajectoryPoint& ros)
+    {
+        ros.transforms[0].translation.x = point.pose.translation().x();
+        ros.transforms[0].translation.y = point.pose.translation().y();
+        ros.transforms[0].translation.z = point.pose.translation().z();
+
+        ros.velocities[0].linear.x = point.lin_vel.x();
+        ros.velocities[0].linear.y = point.lin_vel.y();
+        ros.velocities[0].linear.z = point.lin_vel.z();
+
+        ros.accelerations[0].linear.x = point.lin_acc.x();
+        ros.accelerations[0].linear.y = point.lin_acc.y();
+        ros.accelerations[0].linear.z = point.lin_acc.z();
+    }
+    
+    virtual void pub_trajectories(TrajectoryPoint (&targets)[4], TrajectoryPoint (&currents)[4], double time) override
+    {
+        target_trajectories_msg.header.stamp = current_trajectories_msg.header.stamp = rclcpp::Time((int64_t)(time * 1e9), RCL_SYSTEM_TIME);
+
+        for (uint32_t i = 0; i < 4; i++)
+        {
+            trajectory_point_to_ros(targets[i], target_trajectories_msg.points[i]);
+            trajectory_point_to_ros(currents[i], current_trajectories_msg.points[i]);
+        }
+
+        target_trajectories_pub->publish(target_trajectories_msg);
+        current_trajectories_pub->publish(current_trajectories_msg);
+    }
+
+    static inline void foot_values_to_ros(std::array<Eigen::Vector3d, 4>& values, geometry_msgs::msg::PoseArray& ros, double time)
+    {
+        ros.header.stamp = rclcpp::Time((int64_t)(time * 1e9), RCL_SYSTEM_TIME);
+
+        for (uint32_t i = 0; i < 4; i++)
+        {
+            ros.poses[i].position.x = values[i].x();
+            ros.poses[i].position.y = values[i].y();
+            ros.poses[i].position.z = values[i].z();
+        }
+    }
+
+    virtual void pub_mpc_ground_forces(std::array<Eigen::Vector3d, 4>& forces, double time) override
+    {
+        foot_values_to_ros(forces, mpc_ground_forces_msg, time);
+        mpc_ground_forces_pub->publish(mpc_ground_forces_msg);
+    }
+
+    virtual void pub_target_joint_torques(std::array<Eigen::Vector3d, 4>& torques, double time) override
+    {
+        foot_values_to_ros(torques, target_joint_torques_msg, time);
+        target_joint_torques_pub->publish(target_joint_torques_msg);
+    }
+
+    virtual void pub_target_joint_positions(std::array<Eigen::Vector3d, 4>& positions, double time) override
+    {
+        foot_values_to_ros(positions, target_joint_positions_msg, time);
+        target_joint_positions_pub->publish(target_joint_positions_msg);
     }
 
     bool js_pub_init = false;
@@ -70,7 +208,7 @@ public:
             joint_state_msg.effort[i]   = js.legs[i/3].torque[i%3];
         }
 
-        joint_state_msg.header.stamp = rclcpp::Time(static_cast<int64_t>(common::get_time() * (double)1e9), RCL_SYSTEM_TIME);
+        joint_state_msg.header.stamp = rclcpp::Time((int64_t)(time * 1e9), RCL_SYSTEM_TIME);
 
         joint_state_pub->publish(joint_state_msg);
     }

@@ -27,7 +27,7 @@ public:
 
     bool calculate_leg_dynamics(uint32_t leg_i, leg_dynamics& dynamics, Eigen::Vector3d& q, Eigen::Vector3d& q_dot, Sophus::SO3d& orientation);
 
-    Eigen::Vector3d calculate_leg_torques(uint32_t leg_i, bool stance, TrajectoryPoint& leg_ref, Eigen::Vector3d& ground_force, Eigen::Vector3d& q, Eigen::Vector3d& q_dot, Sophus::SO3d& orientation);
+    Eigen::Vector3d calculate_leg_torques(uint32_t leg_i, bool stance, TrajectoryPoint& leg_ref, Eigen::Vector3d ground_force, Eigen::Vector3d& q, Eigen::Vector3d& q_dot, Sophus::SO3d& orientation);
 
     Eigen::Vector3d calculate_positions(uint32_t leg_i, TrajectoryPoint& leg_ref, TrajectoryPoint& robot_state);
 };

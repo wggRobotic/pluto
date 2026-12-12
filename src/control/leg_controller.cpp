@@ -97,7 +97,7 @@ bool LegController::calculate_leg_dynamics(uint32_t leg_i, leg_dynamics& dynamic
     return true;
 }
 
-Eigen::Vector3d LegController::calculate_leg_torques(uint32_t leg_i, bool stance, TrajectoryPoint& leg_ref, Eigen::Vector3d& ground_force, Eigen::Vector3d& q, Eigen::Vector3d& q_dot, Sophus::SO3d& orientation)
+Eigen::Vector3d LegController::calculate_leg_torques(uint32_t leg_i, bool stance, TrajectoryPoint& leg_ref, Eigen::Vector3d ground_force, Eigen::Vector3d& q, Eigen::Vector3d& q_dot, Sophus::SO3d& orientation)
 {
     Eigen::Vector3d torques;
     auto& leg = cfg->legs[leg_i];
@@ -105,10 +105,7 @@ Eigen::Vector3d LegController::calculate_leg_torques(uint32_t leg_i, bool stance
     leg_dynamics dyn;
     if (!calculate_leg_dynamics(leg_i, dyn, q, q_dot, orientation)) return Eigen::Vector3d::Zero();
 
-    Eigen::Vector3d foot_force;
-
-    if (stance) foot_force = ground_force;
-    else {
+    if (!stance) {
         Eigen::Matrix3d Kp = natural_frequency * natural_frequency * dyn.lambda.diagonal().asDiagonal();
         Eigen::Matrix3d Kd =               2.0 * natural_frequency * dyn.lambda.diagonal().asDiagonal();
 
@@ -116,10 +113,10 @@ Eigen::Vector3d LegController::calculate_leg_torques(uint32_t leg_i, bool stance
         Eigen::Vector3d vel_error = orientation.inverse() * leg_ref.lin_vel            - dyn.v_foot;
         Eigen::Vector3d acc_error = orientation.inverse() * leg_ref.lin_acc            - dyn.jacobian_dot * q_dot;
 
-        foot_force = Kp*pos_error + Kd*vel_error + dyn.lambda*acc_error;
+        ground_force = Kp*pos_error + Kd*vel_error + dyn.lambda*acc_error;
     }
     
-    return dyn.jacobian.transpose() * foot_force + dyn.c_qdot + dyn.g;
+    return dyn.jacobian.transpose() * ground_force + dyn.c_qdot + dyn.g;
 }
 
 bool LegController::create()

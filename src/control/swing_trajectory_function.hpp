@@ -107,12 +107,11 @@ public:
     }
 };
 
-struct swing_trajectory_function_3d
+struct swing_trajectory_function_2d
 {
     template<uint32_t order>
-    Eigen::Vector3d eval_d(double t) { return {f_x.eval_d<order>(t), f_y.eval_d<order>(t), f_z.eval_d<order>(t)};}
+    Eigen::Vector2d eval_d(double t) { return {f_x.eval_d<order>(t), f_y.eval_d<order>(t)};}
 
     swing_trajectory_function f_x;
     swing_trajectory_function f_y;
-    swing_trajectory_function f_z;
 };
