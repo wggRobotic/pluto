@@ -20,7 +20,7 @@ public:
         va_end(args);
 
         struct timespec ts;
-        clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &ts);
+        clock_gettime(CLOCK_MONOTONIC, &ts);
 
         char* start = buffer;
         for (int i = 0;; i++) if (buffer[i] == '\n' || buffer[i] == 0)

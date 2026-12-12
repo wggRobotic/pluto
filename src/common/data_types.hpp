@@ -24,4 +24,12 @@ struct LegPhaseTarget
     Eigen::Vector3d swing_target;
 };
 
-struct JointStates { struct { Eigen::Vector3d pos, vel, torque;} legs[4]; };
+struct JointStates {
+    struct {
+        Eigen::Vector3d pos = Eigen::Vector3d::Zero();
+        Eigen::Vector3d vel = Eigen::Vector3d::Zero();
+        Eigen::Vector3d torque = Eigen::Vector3d::Zero();
+    } legs[4]; 
+
+    double time = 0;
+};

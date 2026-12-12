@@ -27,17 +27,19 @@ bool BasicWalkSystem::create()
         phase_targets[i].stance = true;
     }
 
-    swing.height   = parameter("swing.height")  .asDouble().get(0.04);
-    swing.T_0_rel  = parameter("swing.T_0_rel") .asDouble().get(0.2);
-    swing.T_1_rel  = parameter("swing.T_1_rel") .asDouble().get(0.8);
-    swing.jerk_rel = parameter("swing.jerk_rel").asDouble().get(150);
+    joint_acc_filter_alpha = parameter("joint_acc_filter_alpha").asDouble().get(0.25);
+    
+    for (uint32_t i = 0; i < 4; i++) filtered_joint_accelerations[i].setZero();
+    last_joint_states = JointStates();
+
+    if (!trajectory_controller.create()) LOG_RETURN_FALSE("ERROR: Failed to create foot_trajectory_controller");
 
     return true;
 }
 
-std::array<Eigen::Vector3d, 4> BasicWalkSystem::step(JointStates& js, double time)
+std::array<Eigen::Vector3d, 4> BasicWalkSystem::step(JointStates& js)
 {
-    com->pub_joint_state(cfg, js, time);
+    com->pub_joint_state(cfg, js);
 
     TrajectoryPoint cmd = com->get_cmd();
     {
@@ -48,31 +50,54 @@ std::array<Eigen::Vector3d, 4> BasicWalkSystem::step(JointStates& js, double tim
         if (gait_scheduler.gait != gait_type) gait_scheduler.set_gait(gait_type);
     }
     
-    gait_scheduler.frame(time);
+    gait_scheduler.frame(js.time);
     std::array<Eigen::Vector3d, 4> torques;
+    TrajectoryPoint current_foot_states[4], ref_foot_states[4];
 
     for (uint32_t i = 0; i < 4; i++)
     {
+        // kinematics / dynamics
+        leg_controller.update_leg_dynamics(i, js.legs[i].pos, js.legs[i].vel, imu.pose.so3().inverse() * Eigen::Vector3d(0.0, 0.0, -9.81));
+
+        filtered_joint_accelerations[i] =
+                     joint_acc_filter_alpha  * (js.legs[i].vel-last_joint_states.legs[i].vel) / (js.time-last_joint_states.time)
+            + (1.0 - joint_acc_filter_alpha) * filtered_joint_accelerations[i];
+
+        current_foot_states[i].pose.translation() = imu.pose.so3() * leg_controller.dynamics[i].p_foot;
+        current_foot_states[i].lin_vel = imu.pose.so3() * leg_controller.dynamics[i].v_foot;
+        current_foot_states[i].lin_acc = imu.pose.so3() * (leg_controller.dynamics[i].jacobian_dot * js.legs[i].vel + leg_controller.dynamics[i].jacobian * filtered_joint_accelerations[i]);
+
+        // gait
+
         phase_targets[i].end_time = gait_scheduler.legs[i].phase_start_time + gait_scheduler.legs[i].phase.duration;
         
         if (phase_targets[i].stance && !gait_scheduler.legs[i].phase.stance)
         {
-            swing_trajectories[i].plan_swing(
-                gait_scheduler.legs[i].phase_start_time, Eigen::Vector3d &start,
-                phase_targets[i].end_time, Eigen::Vector3d &end,
-                swing.height, swing.T_0_rel, swing.T_1_rel, swing.jerk_rel
+            phase_targets[i].swing_target = trajectory_controller.plan_swing(
+                gait_scheduler.legs[i].phase_start_time, current_foot_states[i].pose.translation(),
+                phase_targets[i].end_time, gait_scheduler.legs[i].future_phases.front().duration,
+                i, Eigen::Vector3d(cmd.lin_vel[0], cmd.lin_vel[1], cmd.ang_vel[2])
             );
         }
         
-        Eigen::Vector3d ground_force;
-        TrajectoryPoint leg_ref;
+        
+        Eigen::Vector3d ground_force; TrajectoryPoint ref_foot_state_robot;
 
         if (phase_targets[i].stance = gait_scheduler.legs[i].phase.stance);
-        else leg_ref = swing_trajectories[i].get_state(time);
+        else
+        {
+            ref_foot_states[i] = trajectory_controller.get_state(js.time, i);
+            ref_foot_state_robot.pose.translation() = imu.pose.so3().inverse() * ref_foot_states[i].pose.translation();
+            ref_foot_state_robot.lin_vel = imu.pose.so3().inverse() * ref_foot_states[i].lin_vel;
+            ref_foot_state_robot.lin_acc = imu.pose.so3().inverse() * ref_foot_states[i].lin_acc;
+        }
 
-        torques[i] = leg_controller.calculate_leg_torques(i, phase_targets[i].stance, leg_ref, ground_force, js.legs[i].pos, js.legs[i].vel, imu.pose.so3());
-
+        torques[i] = leg_controller.calculate_leg_torques(i, phase_targets[i].stance, ref_foot_state_robot, ground_force);
     }
 
-    torques;
+    com->pub_target_joint_torques(torques, js.time);
+    com->pub_trajectories(ref_foot_states, current_foot_states, js.time);
+    last_joint_states = js;
+
+    return torques;
 }

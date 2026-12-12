@@ -15,7 +15,7 @@ public:
     virtual void pub_mpc_ground_forces(std::array<Eigen::Vector3d, 4>& forces, double time) {}
     virtual void pub_target_joint_torques(std::array<Eigen::Vector3d, 4>& torques, double time) {}
     virtual void pub_target_joint_positions(std::array<Eigen::Vector3d, 4>& positions, double time) {}
-    virtual void pub_joint_state(RobotConfig& cfg, JointStates& js, double time) {}
+    virtual void pub_joint_state(RobotConfig& cfg, JointStates& js) {}
 
     virtual ~Communicator() {}
 

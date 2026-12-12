@@ -34,25 +34,30 @@ def main():
 
         "foot_link_names" : ["FL_paw_link", "FR_paw_link", "BL_paw_link", "BR_paw_link"],
 
-        "sim.model_path" : "build/"+MUJOCO_PATH,
-        "sim.actuators" : [
-            "FL_motor", "FL_leg_motor", "FL_foot_motor",
-            "FR_motor", "FR_leg_motor", "FR_foot_motor",
-            "BL_motor", "BL_leg_motor", "BL_foot_motor",
-            "BR_motor", "BR_leg_motor", "BR_foot_motor"
-        ],
+        "base_foot_offsets" : [0.15, 0.13, 0.17],
 
-        "sim.initial_positions": [
-            (-1.0 if leg_i % 2 and joint_i == 0 else 1.0) * initial_leg_state[joint_i]
-            for leg_i in range(4) for joint_i in range(3)
-        ],
-
-        # control loop simulation
-        "sim.imu_frequency" : 100.0,
-        "sim.dt" : 0.0005,
-        "sim.steps.read_to_write" : 10,
-        "sim.steps.post_write" : 10,
-        "sim.steps.mpc_delay" : 8,
+        "sim": 
+        {
+            "model_path" : "build/"+MUJOCO_PATH,
+            "actuators" : [
+                "FL_motor", "FL_leg_motor", "FL_foot_motor",
+                "FR_motor", "FR_leg_motor", "FR_foot_motor",
+                "BL_motor", "BL_leg_motor", "BL_foot_motor",
+                "BR_motor", "BR_leg_motor", "BR_foot_motor"
+            ],
+    
+            "initial_positions": [
+                (-1.0 if leg_i % 2 and joint_i == 0 else 1.0) * initial_leg_state[joint_i]
+                for leg_i in range(4) for joint_i in range(3)
+            ],
+    
+            # control loop simulation
+            "imu_frequency" : 100.0,
+            "dt" : 0.0005,
+            "steps.read_to_write" : 10,
+            "steps.post_write" : 10,
+            "steps.mpc_delay" : 8,
+        }        
     })
 
 if __name__ == '__main__':

@@ -1,8 +1,8 @@
-#include "control/control_loop.hpp"
+#include "control/basic_walk_system.hpp"
 
 #include <mujoco/mujoco.h>
 #include <simulate/glfw_adapter.h>
-#include <simulate/simulate.h>
+#include "simulate_mod.hpp"
 #include <simulate/array_safety.h>
 
 namespace mj  = ::mujoco;
@@ -20,7 +20,7 @@ public:
     mjModel* m = nullptr;
     mjData*  d = nullptr;
 
-    std::unique_ptr<mj::Simulate> sim;
+    std::unique_ptr<mj::SimulateMod> sim;
 
     std::atomic<bool> sim_created{false};
     std::string robot_path;
@@ -38,7 +38,7 @@ public:
         double initial_pos;
     } actuators[12];
 
-    std::shared_ptr<ControlLoop> loop;
+    std::shared_ptr<BasicWalkSystem> system; bool system_created = false; 
     std::shared_ptr<Communicator> com;
 
     double imu_dt, imu_timer = 0.0, dt;
@@ -48,6 +48,9 @@ public:
 
     void step()
     {
+        system_created = false;
+        Log("Step");
+
         if ((imu_timer += dt) >= imu_dt)
         {
             imu_timer = fmod(imu_timer, imu_dt);
@@ -58,7 +61,7 @@ public:
 
         if (step_counter % period_steps == 0)
         {
-            JointStates js;
+            JointStates js{.time = d->time};
 
             for (uint32_t i = 0; i < 12; i++)
             {
@@ -69,7 +72,8 @@ public:
                 js.legs[i/3].vel[i%3]    = d->qvel[dof_adr];
                 js.legs[i/3].torque[i%3] = d->qfrc_actuator[dof_adr];
             }
-            loop->iteration(imu_data, js, d->time);
+            system->update_imu(imu_data);
+            system->step(js);
         }
 
         step_counter = (step_counter+1) % period_steps;
@@ -103,9 +107,7 @@ public:
 
         com = Communicator::create_communicator(pm);
         if (!com) LOG_RETURN_FALSE("ERROR: Failed to create communicator");
-        loop = std::make_shared<ControlLoop>(pm, com);
-        if (!loop->create()) LOG_RETURN_FALSE("ERROR: Failed to create Control Loop");
-
+        
         Log("MuJoCo version %s", mj_versionString());
         if (mjVERSION_HEADER != mj_version()) LOG_RETURN_FALSE("Headers and library have different versions");
 
@@ -127,16 +129,17 @@ public:
 
         // actuators
         auto actuator_names = parameter("sim.actuators").asStringArray().getStrict();
-        auto initial_positions = parameter("sim.initial_positions").asDoubleArray().get({0,0,0,0,0,0,0,0,0,0,0,0});
+        auto initial_positions = parameter("sim.initial_positions").asDoubleArray().getStrict();
 
-        if (!actuator_names) {Log("ERROR: parameter sim.actuators not set"); goto error;}
+        if (!actuator_names) {Log("ERROR: asStringArray parameter sim.actuators not set"); goto error;}
         if (actuator_names->size() < 12) {Log("ERROR: Only gave %lld actuator names instead of 12", actuator_names->size()); goto error;}
-        if (initial_positions.size() < 12) {Log("ERROR: Only gave %lld initial positions instead of 12", actuator_names->size()); goto error;}
+        if (!initial_positions) {Log("ERROR: asDoubleArray parameter sim.initial_positions not set"); goto error;}
+        if (initial_positions->size() < 12) {Log("ERROR: Only gave %lld initial positions instead of 12", initial_positions->size()); goto error;}
 
         for (uint32_t i = 0; i < 12; i++)
         {
             actuators[i].name = actuator_names->at(i);
-            actuators[i].initial_pos = initial_positions[i];
+            actuators[i].initial_pos = initial_positions->at(i);
 
             if ((actuators[i].aid = mj_name2id(m, mjOBJ_ACTUATOR, actuators[i].name.c_str())) == -1)
             { Log("ERROR: Did not find actuator %s in mjcf", actuators[i].name.c_str()); goto error; }
@@ -173,7 +176,7 @@ public:
         gui_thread = std::thread([this](){
             mjv_defaultCamera(&cam); mjv_defaultOption(&opt); mjv_defaultPerturb(&pert);
 
-            sim = std::make_unique<mj::Simulate>(std::make_unique<mj::GlfwAdapter>(), &cam, &opt, &pert, false);
+            sim = std::make_unique<mj::SimulateMod>(std::make_unique<mj::GlfwAdapter>(), &cam, &opt, &pert, false);
             sim->ui1_enable = false;
 
             sim_created.store(true);
@@ -184,42 +187,59 @@ public:
 
         signal(SIGINT, handle_sigint);
 
-        double last_time = 0;
+        double last_time = -1;
 
         while (sim->exitrequest.load() != 2 && interrupt.load() == 0)
         {
             sim->droploadrequest.exchange(0); sim->uiloadrequest.exchange(0);
-        
-            if (sim->run)
-            {
-                double this_time = common::get_monotonic_time();
-                double delta = this_time - last_time;
-                double period_length = dt * 100.0 / sim->percentRealTime[sim->real_time_index];
 
-                if (delta < period_length) {common::sleep(period_length - delta); last_time += period_length;}
-                else last_time = this_time;
-            }
-            else
-            {
-                common::sleep(0.05);
-            }
-
-            std::unique_lock<std::recursive_mutex> lock(sim->mtx);
+            sim->mtx.lock();
+            double sleep_time = -1;
 
             m->opt.timestep = dt;
 
             if (d->time == 0.0)
             {
                 for (uint32_t i = 0; i < 12; i++) d->qpos[m->jnt_qposadr[actuators[i].jid]] = actuators[i].initial_pos;
-
                 mj_forward(m, d);
+
+                if (!system_created)
+                {
+                    system = std::make_shared<BasicWalkSystem>(pm, com);
+                    if (!system->create()) { Log("ERROR: Failed to create Walk System"); break;}
+                    system_created = true;
+
+                    sim->AddToHistory();
+                }
             }
 
-            if (sim->run) step();
+            if (sim->run)
+            {
+                step();
+
+                double this_time = common::get_monotonic_time();
+                if (last_time < 0.0) last_time = this_time;
+
+                double delta = this_time - last_time;
+                double period_length = dt * 100.0 / sim->percentRealTime[sim->real_time_index];
+
+                if (delta < period_length) {sleep_time = period_length - delta; last_time += period_length;}
+                else last_time = this_time;
+            }
             else
             {
+                sleep_time = 0.05; last_time = -1;
+
+                if (sim->steprequest.load() == 1)
+                {
+                    Log("Pause Step");
+                    step();
+                    sim->steprequest.store(2);
+                }
             }
-           
+
+            sim->mtx.unlock();
+            if (sleep_time > 0.0) common::sleep(sleep_time);
         }
 
         sim->exitrequest.store(1);

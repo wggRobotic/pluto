@@ -186,7 +186,7 @@ public:
 
     bool js_pub_init = false;
 
-    virtual void pub_joint_state(RobotConfig& cfg, JointStates& js, double time) override
+    virtual void pub_joint_state(RobotConfig& cfg, JointStates& js) override
     {
         if (!js_pub_init)
         {
@@ -208,7 +208,7 @@ public:
             joint_state_msg.effort[i]   = js.legs[i/3].torque[i%3];
         }
 
-        joint_state_msg.header.stamp = rclcpp::Time((int64_t)(time * 1e9), RCL_SYSTEM_TIME);
+        joint_state_msg.header.stamp = rclcpp::Time((int64_t)(js.time * 1e9), RCL_SYSTEM_TIME);
 
         joint_state_pub->publish(joint_state_msg);
     }

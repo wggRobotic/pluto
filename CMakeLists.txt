@@ -25,9 +25,16 @@ find_package(trajectory_msgs REQUIRED)
 
 add_library(pluto_sim STATIC
     src/sim.cpp
+    src/simulate_mod.cpp
     src/communicator.cpp
     src/control/robot_config.cpp
-    src/control/control_loop.cpp
+
+    src/control/basic_walk_system.cpp
+    src/control/gait_scheduler.cpp
+    src/control/foot_trajectory/foot_trajectory.cpp
+    src/control/foot_trajectory/foot_trajectory_controller.cpp
+    src/control/leg_controller.cpp
+    
 )
 
 target_include_directories(pluto_sim PRIVATE src/ src/common/)

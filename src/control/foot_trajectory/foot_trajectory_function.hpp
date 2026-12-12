@@ -1,16 +1,16 @@
 #include <Eigen/Eigen>
 
 template<uint32_t order>
-double d_factor(double n) {return n * d_factor<order - 1>(n - 1.0);}
+inline double d_factor(double n) {return n * d_factor<order - 1>(n - 1.0);}
 
 template<>
-double d_factor<0>(double n) {return 1.0;}
+inline double d_factor<0>(double n) {return 1.0;}
 
 template<uint32_t order>
-double power(double base) {return base * d_factor<order - 1>(base);}
+inline double power(double base) {return base * d_factor<order - 1>(base);}
 
 template<>
-double power<0>(double base) {return 1.0;}
+inline double power<0>(double base) {return 1.0;}
 
 template<uint32_t d_order>
 struct eq_point
@@ -21,7 +21,7 @@ struct eq_point
     double t_, res_;
 };
 
-class swing_trajectory_function
+class foot_trajectory_function
 {
 public:
 
@@ -107,11 +107,11 @@ public:
     }
 };
 
-struct swing_trajectory_function_2d
+struct foot_trajectory_function_2d
 {
     template<uint32_t order>
     Eigen::Vector2d eval_d(double t) { return {f_x.eval_d<order>(t), f_y.eval_d<order>(t)};}
 
-    swing_trajectory_function f_x;
-    swing_trajectory_function f_y;
+    foot_trajectory_function f_x;
+    foot_trajectory_function f_y;
 };
