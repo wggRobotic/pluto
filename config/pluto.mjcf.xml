@@ -1,4 +1,4 @@
-<mujoco model="Robodog">
+<mujoco model="Pluto">
   <compiler angle="radian"/>
 
   <default>

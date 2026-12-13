@@ -1,19 +1,30 @@
 # Pluto
-Central repository for our second quadruped robodog "Pluto"
+__Central repository for our second quadruped robodog "Pluto"__
 
 ## READ MORE ON THE [WIKI](https://github.com/wggRobotic/Team-Docs/wiki/Pluto-%E2%80%93-Rescue-Quadruped)
 
 # Usage
-## Simulation
+
+__ros2_robot_state_publisher__
 ```
-python3 config/launch_sim.py [-mpc] [-debug]
+python3 launch/rsp.py
 ```
+
+__Simulation__
+```
+python3 launch/sim.py
+```
+| Flag | Description | 
+|------|-------------|
+| `-debug` | Launch from debug build |
+| `-mpc` | Start mpc/swing control system instead of joint position system |
+| `-p` | Start paused|
 
 # Setup
 
 ## Native
 
-In the rootfolder of this repo, run the build script for release build
+In the root folder of this repo, run the build script for release build
 ```
 . build.sh
 ```
@@ -39,9 +50,14 @@ Look into the dockerfile for how to install the dependecies
 docker compose build
 ```
 ```
-docker compose up
+docker compose run sim
 ```
 
 # Debugging
 This repo contains a launch.json with GDB for the VSCode Debugger
 Start with F5 or in the debug section
+
+# Images
+
+<img width="48%" src="media/rviz.png" />
+<img width="48%" src="media/mujoco.png" />
