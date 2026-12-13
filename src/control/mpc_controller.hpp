@@ -12,7 +12,6 @@ using MatrixXdRM = Eigen::Matrix<double, Eigen::Dynamic, Eigen::Dynamic, Eigen::
 
 static_assert(std::is_same_v<qpOASES::real_t, double>, "qpOASES::real_t IS NOT double");
 
-const int state_dim = 13, input_dim = 12;
 const double G_ACCEL = 9.81;
 
 class MPCController : public Logger, ParameterSpace
@@ -21,29 +20,19 @@ public:
     MPCController(std::shared_ptr<ParameterManager>& pm, RobotConfig* robot_cfg) : Logger("mpc"), ParameterSpace(pm), cfg(robot_cfg) {}
 
     bool create();
-    void destory();
 
-    void calculate_forces();
+    std::array<Eigen::Vector3d, 4> calculate_ground_forces(
+        const std::array<Eigen::Vector3d, 4>& foot_positions, const std::array<LegPhaseTarget, 4>& phase_targets,
+        const std::vector<TrajectoryPoint>& traj, double dt, double time
+    );
 
     RobotConfig* cfg;
 
-    Eigen::Vector3d forces[4];
-    LegPhaseTarget leg_phases[4];
-    std::atomic_int ready;
-    
-    bool debug_log;
-
-    double robot_mass, robot_mu, mpc_alpha, mpc_dt;
+    double robot_mu, mpc_alpha;
     std::vector<double> robot_f_range;
-    Eigen::Matrix3d robot_I_body;
-    uint32_t mpc_N, mpc_max_iter, nV;
+    uint32_t mpc_max_iter;
 
-    // work quantities
-    std::vector<Matrix13> A_powers;
-    std::vector<Vector13> x_ref_sequence;
-    std::vector<Matrix13x12> B_hat_sequence;
+    Vector13 q_weights;
 
-    MatrixXdRM H, B_qp, A, Q;
-    Eigen::VectorXd g, solution, errors, lbA, ubA, lb, ub;
-    std::vector<std::array<bool, 4>> foot_contacts;
+    qpOASES::Options qp_options;
 };
