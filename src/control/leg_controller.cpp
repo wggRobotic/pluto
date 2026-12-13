@@ -89,10 +89,12 @@ bool LegController::update_leg_dynamics(uint32_t leg_i, Eigen::Vector3d& q, Eige
     dynamics[leg_i].m = 0.5 * (dynamics[leg_i].m + dynamics[leg_i].m.transpose());
 
     Eigen::LDLT<Eigen::Matrix3d> mass_solver(dynamics[leg_i].m);
-    if (mass_solver.info() != Eigen::Success || !mass_solver.isPositive()) LOG_RETURN_FALSE("ERROR: mass_solver init");
+    if (mass_solver.info() != Eigen::Success || !mass_solver.isPositive())
+        LOG_RETURN_FALSE("ERROR: mass_solver init failed for leg %d", leg_i);
 
     Eigen::LDLT<Eigen::Matrix3d> lambda_solver(dynamics[leg_i].jacobian *  mass_solver.solve(dynamics[leg_i].jacobian.transpose()));
-    if (lambda_solver.info() != Eigen::Success || !lambda_solver.isPositive()) LOG_RETURN_FALSE("ERROR: lambda_solver init");
+    if (lambda_solver.info() != Eigen::Success || !lambda_solver.isPositive())
+        LOG_RETURN_FALSE("ERROR: lambda_solver init failed for leg %d", leg_i);
 
     dynamics[leg_i].lambda = lambda_solver.solve(Eigen::Matrix3d::Identity());
     return true;

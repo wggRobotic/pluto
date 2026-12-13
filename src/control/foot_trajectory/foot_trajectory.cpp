@@ -43,7 +43,7 @@ bool FootTrajectory::plan_swing(double start_time, const Eigen::Vector3d& start,
         eq_point<1>(T_0_rel*2.0 * swing_only.half_duration, 0.0)
     )) return false;
 
-    if (!swing_I_function.f_x.make_polynomial_through_points(
+    if (!swing_II_function.f_x.make_polynomial_through_points(
 
         eq_point<0>(0, 0.0),
         eq_point<2>(0, 0.0),

@@ -23,4 +23,4 @@ services:
     network_mode: "host"
 
     working_dir: /pluto
-    command: python3 config/launch_sim.py
+    command: python3 config/launch_sim.py -mpc

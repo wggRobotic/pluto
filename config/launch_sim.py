@@ -10,13 +10,13 @@ import pluto
 
 def main():
 
-    MUJOCO_PATH = "config/pluto_mujoco.xml"
+    MUJOCO_PATH = "config/pluto.mjcf.xml"
 
     with open(MUJOCO_PATH, "r") as f_src:
         os.makedirs("build/config", exist_ok=True)
         with open("build/"+MUJOCO_PATH, "w") as f_dst:
-            f_dst.write(f_src.read().replace("</mujoco>", "  <include file=\"mujoco_"+ctrl_type+"_actuators.xml\"/>\n</mujoco>"))
-            shutil.copy("config/mujoco_"+ctrl_type+"_actuators.xml", "build/config/mujoco_"+ctrl_type+"_actuators.xml")
+            f_dst.write(f_src.read().replace("</mujoco>", "  <include file=\""+ctrl_type+"_actuators.mjcf.xml\"/>\n</mujoco>"))
+            shutil.copy("config/"+ctrl_type+"_actuators.mjcf.xml", "build/config/"+ctrl_type+"_actuators.mjcf.xml")
 
     initial_leg_state = [0.2, 0.5, -1.0]
 
@@ -38,12 +38,13 @@ def main():
 
         "sim": 
         {
+            "start_paused" : True if "-p" in sys.argv else False,
             "model_path" : "build/"+MUJOCO_PATH,
             "actuators" : [
-                "FL_motor", "FL_leg_motor", "FL_foot_motor",
-                "FR_motor", "FR_leg_motor", "FR_foot_motor",
-                "BL_motor", "BL_leg_motor", "BL_foot_motor",
-                "BR_motor", "BR_leg_motor", "BR_foot_motor"
+                "FL_hip_motor", "FL_shoulder_motor", "FL_knee_motor",
+                "FR_hip_motor", "FR_shoulder_motor", "FR_knee_motor",
+                "BL_hip_motor", "BL_shoulder_motor", "BL_knee_motor",
+                "BR_hip_motor", "BR_shoulder_motor", "BR_knee_motor",
             ],
     
             "initial_positions": [
@@ -57,6 +58,8 @@ def main():
             "steps.read_to_write" : 10,
             "steps.post_write" : 10,
             "steps.mpc_delay" : 8,
+            "steps.per_frame" : 4,
+            "steps.per_click" : 10
         }        
     })
 

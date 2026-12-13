@@ -24,6 +24,17 @@
     </link>
   </xacro:macro>
 
+  <xacro:macro name="box_link_no_mass" params="name size_x size_y size_z xyz color">
+    <link name="${name}">
+      <collision>
+        <origin xyz="${xyz}" rpy="0 0 0"/>
+        <geometry>
+          <box size="${size_x} ${size_y} ${size_z}"/>
+        </geometry>
+        <material name="${color}"/>
+      </collision>
+    </link>
+  </xacro:macro>
 
   <xacro:macro name="leg" params="prefix sign_x sign_y">
 
@@ -38,14 +49,14 @@
     <xacro:box_link name="${prefix}_hip_link" mass="0.9" size_x="0.0375" size_y="0.0527" size_z="0.0317" xyz="0 ${sign_y*0.01624} 0" color="black"/>
 
     <joint name="${prefix}_shoulder_joint" type="revolute">
-      <origin xyz="0.0 ${sign_y * 0.0843335} 0.0" rpy="0 0 0"/>
+      <origin xyz="0.0 ${sign_y * 0.06109} 0.0" rpy="0 0 0"/>
       <parent link="${prefix}_hip_link"/>
       <child link="${prefix}_thigh_link"/>
       <axis xyz="0 1 0"/>
       <limit lower="-2.5" upper="2.5" effort="10" velocity="0.2"/>
     </joint>
 
-    <xacro:box_link name="${prefix}_thigh_link" mass="0.2" size_x="0.0297" size_y="0.037" size_z="0.1254" xyz="0 0 -0.05259" color="black"/>
+    <xacro:box_link name="${prefix}_thigh_link" mass="0.2" size_x="0.0297" size_y="0.037" size_z="0.0554" xyz="0 0 -0.01759" color="black"/>
 
     <joint name="${prefix}_knee_joint" type="revolute">
       <origin xyz="0 0 -0.10518" rpy="0 0 0"/>
@@ -55,11 +66,10 @@
       <limit lower="-2.5" upper="-0.1" effort="10" velocity="0.2"/>
     </joint>
 
-    <xacro:box_link name="${prefix}_shin_link" mass="0.1" size_x="0.021" size_y="0.009487" size_z="0.110" xyz="0 0 -0.053" color="black"/>
-
+    <xacro:box_link name="${prefix}_shin_link" mass="0.1" size_x="0.02" size_y="0.02" size_z="0.110" xyz="0 0 -0.053" color="black"/>
 
     <joint name="${prefix}_paw_joint" type="fixed">
-      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <origin xyz="0 0 -0.108" rpy="0 0 0"/>
       <parent link="${prefix}_shin_link"/>
       <child link="${prefix}_paw_link"/>
     </joint>
@@ -84,7 +94,16 @@
 
   </xacro:macro>
 
-  <xacro:box_link name="base_link" mass="5.0" size_x="0.216" size_y="0.114" size_z="0.075" xyz="0 0 0" color="green"/>
+  <xacro:box_link mass="5.0" name="base_link"    size_x="0.216" size_y="0.114" size_z="0.075" xyz="0 0 0" color="green"/>
+  <xacro:box_link_no_mass name="connector_front" size_x="0.045" size_y="0.02"  size_z="0.075" xyz="0 0 0" color="green"/>
+  <xacro:box_link_no_mass name="connector_back"  size_x="0.045" size_y="0.02"  size_z="0.075" xyz="0 0 0" color="green"/>
+  <xacro:box_link_no_mass name="head"            size_x="0.035" size_y="0.114" size_z="0.075" xyz="0 0 0" color="green"/>
+  <xacro:box_link_no_mass name="rear"            size_x="0.035" size_y="0.114" size_z="0.075" xyz="0 0 0" color="green"/>
+
+  <joint name="connector_front_joint" type="fixed"> <origin xyz=" 0.1305 0 0" rpy="0 0 0"/> <parent link="base_link"/> <child link="connector_front"/> </joint>
+  <joint name="connector_back_joint"  type="fixed"> <origin xyz="-0.1305 0 0" rpy="0 0 0"/> <parent link="base_link"/> <child link="connector_back"/> </joint>
+  <joint name="head_joint"            type="fixed"> <origin xyz=" 0.04 0 0"   rpy="0 0 0"/> <parent link="connector_front"/> <child link="head"/> </joint>
+  <joint name="rear_joint"            type="fixed"> <origin xyz="-0.04 0 0"   rpy="0 0 0"/> <parent link="connector_back"/> <child link="rear"/> </joint>
 
   <xacro:leg prefix="FL" sign_x=" 1" sign_y=" 1"/>
   <xacro:leg prefix="FR" sign_x=" 1" sign_y="-1"/>

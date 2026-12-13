@@ -41,15 +41,15 @@ public:
     std::shared_ptr<BasicWalkSystem> system; bool system_created = false; 
     std::shared_ptr<Communicator> com;
 
-    double imu_dt, imu_timer = 0.0, dt;
-    uint32_t read_to_write_steps, post_write_steps, period_steps, mpc_delay_steps, mpc_delay_step_counter = 0, step_counter = 0;
+    double imu_dt, imu_timer, dt;
+    uint32_t read_to_write_steps, post_write_steps, period_steps, step_counter, per_frame_steps, per_click_steps;
+    uint32_t mpc_delay_steps, mpc_delay_step_counter;
 
     TrajectoryPoint imu_data;
 
     void step()
     {
         system_created = false;
-        Log("Step");
 
         if ((imu_timer += dt) >= imu_dt)
         {
@@ -76,7 +76,7 @@ public:
             system->step(js);
         }
 
-        step_counter = (step_counter+1) % period_steps;
+        step_counter++;
         mj_step(m, d);
         if (auto message = Diverged(m->opt.disableflags, d)) {sim->run = 0; mju::strcpy_arr(sim->load_error, message);}
         sim->AddToHistory();
@@ -102,12 +102,15 @@ public:
         read_to_write_steps = parameter("sim.steps.read_to_write").asInt().get(5);
         post_write_steps =    parameter("sim.steps.post_write")   .asInt().get(5);
         mpc_delay_steps =     parameter("sim.steps.mpc_delay")    .asInt().get(4);
+        per_frame_steps =     parameter("sim.steps.per_frame")    .asInt().get(2);
+        per_click_steps =     parameter("sim.steps.per_click")    .asInt().get(2);
 
         period_steps = read_to_write_steps + post_write_steps;
 
         com = Communicator::create_communicator(pm);
         if (!com) LOG_RETURN_FALSE("ERROR: Failed to create communicator");
-        
+        system = std::make_shared<BasicWalkSystem>(pm, com);
+
         Log("MuJoCo version %s", mj_versionString());
         if (mjVERSION_HEADER != mj_version()) LOG_RETURN_FALSE("Headers and library have different versions");
 
@@ -172,16 +175,18 @@ public:
         if (!init()) return;
 
         double pos_mode = parameter("sim.pos_mode").asBool().get(false);
+        bool start_paused = parameter("sim.start_paused").asBool().get(false);
 
-        gui_thread = std::thread([this](){
+        gui_thread = std::thread([this](bool start_paused){
             mjv_defaultCamera(&cam); mjv_defaultOption(&opt); mjv_defaultPerturb(&pert);
 
             sim = std::make_unique<mj::SimulateMod>(std::make_unique<mj::GlfwAdapter>(), &cam, &opt, &pert, false);
             sim->ui1_enable = false;
+            sim->run = (start_paused ? 0 : 1);
 
             sim_created.store(true);
             sim->RenderLoop();
-        });
+        }, start_paused);
         while (!sim_created.load()) common::sleep(0.001);
         sim->Load(m, d, robot_path.c_str());
 
@@ -205,23 +210,26 @@ public:
 
                 if (!system_created)
                 {
-                    system = std::make_shared<BasicWalkSystem>(pm, com);
-                    if (!system->create()) { Log("ERROR: Failed to create Walk System"); break;}
+                    if (!system->create()) { Log("ERROR: Failed to create Walk System"); sim->mtx.unlock(); break;}
                     system_created = true;
 
                     sim->AddToHistory();
+
+                    mpc_delay_step_counter = 0;
+                    step_counter = 0;
+                    imu_timer = 0.0;
                 }
             }
 
             if (sim->run)
             {
-                step();
+                for (uint32_t i = 0; i < per_frame_steps; i++) step();
 
                 double this_time = common::get_monotonic_time();
                 if (last_time < 0.0) last_time = this_time;
 
                 double delta = this_time - last_time;
-                double period_length = dt * 100.0 / sim->percentRealTime[sim->real_time_index];
+                double period_length = per_frame_steps * dt * 100.0 / sim->percentRealTime[sim->real_time_index];
 
                 if (delta < period_length) {sleep_time = period_length - delta; last_time += period_length;}
                 else last_time = this_time;
@@ -232,8 +240,7 @@ public:
 
                 if (sim->steprequest.load() == 1)
                 {
-                    Log("Pause Step");
-                    step();
+                    for (uint32_t i = 0; i < per_click_steps; i++) step();
                     sim->steprequest.store(2);
                 }
             }

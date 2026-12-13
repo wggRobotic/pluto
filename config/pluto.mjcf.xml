@@ -1,0 +1,135 @@
+<mujoco model="Robodog">
+  <compiler angle="radian"/>
+
+  <default>
+    <!-- Sets default damping and frictionloss for all joints -->
+    <joint damping="0.001" frictionloss="0.001"/>
+
+    <default class="rubber_foot">
+      <geom friction="0.8 0.01 0.001" condim="3" rgba="0.5 0.1 0.1 1"/>
+    </default>
+  </default>
+
+  <asset>
+    <texture type="skybox" builtin="flat" rgb1="1 1 1" rgb2="1 1 1" width="512" height="512"/>
+    <texture name="grid" type="2d" builtin="checker" rgb1=".9 .4 .4" rgb2=".6 .7 .8" width="100" height="100"/>
+    <material name="grid" texture="grid" texrepeat="8 8" texuniform="true" reflectance="0.06"/>
+  </asset>
+
+  <visual> <quality shadowsize="1"/> </visual>
+
+  <worldbody>
+    <geom
+      name="ground"
+      type="plane"
+      size="10 10 0.04"
+      pos="0 0 0"
+      rgba="1 1 1 1"
+      material="grid"
+      friction="0.8 0.01 0.001"
+      condim="3"
+    />
+
+    <light directional="true" pos="0 0 3" dir="0 0 -1" ambient="0.4 0.4 0.4" diffuse="0.8 0.8 0.8"/>
+
+    <body name="base_link" pos="0 0 0.19">
+      <freejoint/>
+
+      <!--<joint name="chassis_z" type="slide" axis="0 0 1"/>--> 
+
+      <site name="imu_site" pos="0 0 0" quat="1 0 0 0"/>
+
+      <inertial pos="0 0 0" mass="5.0" diaginertia="0.00775875 0.02178375 0.024855"/>
+
+      <geom size="0.108 0.057 0.0375" pos="0 0 0" type="box"/>
+      <geom size="0.0225 0.01 0.0375" pos="0.1305 0 0" type="box"/>
+      <geom size="0.0175 0.057 0.0375" pos="0.1705 0 0" type="box"/>
+      <geom size="0.0225 0.01 0.0375" pos="-0.1305 0 0" type="box"/>
+      <geom size="0.0175 0.057 0.0375" pos="-0.1705 0 0" type="box"/>
+      
+      <body name="FL_hip_link" pos="0.12675 0.032 0">
+        <inertial pos="0 0.01624 0" quat="0.5 0.5 -0.5 0.5" mass="0.9" diaginertia="0.000313765 0.000283663 0.000180835"/>
+        <joint name="FL_hip_joint" range="-1 1" actuatorfrcrange="-10 10" axis="1 0 0"/>
+        <geom size="0.01875 0.02635 0.01585" pos="0 0.01624 0" type="box"/>
+        <body name="FL_thigh_link" pos="0 0.06109 0">
+          <inertial pos="0 0 -0.01759" mass="0.2" diaginertia="7.39693e-05 6.58542e-05 3.75182e-05"/>
+          <joint name="FL_shoulder_joint" range="-2.5 2.5" actuatorfrcrange="-10 10" axis="0 1 0"/>
+          <geom size="0.01485 0.0185 0.0277" pos="0 0 -0.01759" type="box"/>
+          <body name="FL_shin_link" pos="0 0 -0.10518">
+            <inertial pos="0 0 -0.053" mass="0.1" diaginertia="0.00010417 0.00010417 6.67e-06"/>
+            <joint name="FL_knee_joint" range="-2.5 -0.1" actuatorfrcrange="-10 10" axis="0 1 0"/>
+            <geom size="0.01 0.01 0.055" pos="0 0 -0.053" type="box"/>
+            <frame pos="0 0 -0.108">
+              <geom size="0.015"/>
+              <frame pos="0 0 -0.015"/>
+            </frame>
+          </body>
+        </body>
+      </body>
+      <body name="FR_hip_link" pos="0.12675 -0.032 0">
+        <inertial pos="0 -0.01624 0" quat="0.5 0.5 -0.5 0.5" mass="0.9" diaginertia="0.000313765 0.000283663 0.000180835"/>
+        <joint name="FR_hip_joint" range="-1 1" actuatorfrcrange="-10 10" axis="1 0 0"/>
+        <geom size="0.01875 0.02635 0.01585" pos="0 -0.01624 0" type="box"/>
+        <body name="FR_thigh_link" pos="0 -0.06109 0">
+          <inertial pos="0 0 -0.01759" mass="0.2" diaginertia="7.39693e-05 6.58542e-05 3.75182e-05"/>
+          <joint name="FR_shoulder_joint" range="-2.5 2.5" actuatorfrcrange="-10 10" axis="0 1 0"/>
+          <geom size="0.01485 0.0185 0.0277" pos="0 0 -0.01759" type="box"/>
+          <body name="FR_shin_link" pos="0 0 -0.10518">
+            <inertial pos="0 0 -0.053" mass="0.1" diaginertia="0.00010417 0.00010417 6.67e-06"/>
+            <joint name="FR_knee_joint" range="-2.5 -0.1" actuatorfrcrange="-10 10" axis="0 1 0"/>
+            <geom size="0.01 0.01 0.055" pos="0 0 -0.053" type="box"/>
+            <frame pos="0 0 -0.108">
+              <geom size="0.015"/>
+              <frame pos="0 0 -0.015"/>
+            </frame>
+          </body>
+        </body>
+      </body>
+      <body name="BL_hip_link" pos="-0.12675 0.032 0">
+        <inertial pos="0 0.01624 0" quat="0.5 0.5 -0.5 0.5" mass="0.9" diaginertia="0.000313765 0.000283663 0.000180835"/>
+        <joint name="BL_hip_joint" range="-1 1" actuatorfrcrange="-10 10" axis="1 0 0"/>
+        <geom size="0.01875 0.02635 0.01585" pos="0 0.01624 0" type="box"/>
+        <body name="BL_thigh_link" pos="0 0.06109 0">
+          <inertial pos="0 0 -0.01759" mass="0.2" diaginertia="7.39693e-05 6.58542e-05 3.75182e-05"/>
+          <joint name="BL_shoulder_joint" range="-2.5 2.5" actuatorfrcrange="-10 10" axis="0 1 0"/>
+          <geom size="0.01485 0.0185 0.0277" pos="0 0 -0.01759" type="box"/>
+          <body name="BL_shin_link" pos="0 0 -0.10518">
+            <inertial pos="0 0 -0.053" mass="0.1" diaginertia="0.00010417 0.00010417 6.67e-06"/>
+            <joint name="BL_knee_joint" range="-2.5 -0.1" actuatorfrcrange="-10 10" axis="0 1 0"/>
+            <geom size="0.01 0.01 0.055" pos="0 0 -0.053" type="box"/>
+            <frame pos="0 0 -0.108">
+              <geom size="0.015"/>
+              <frame pos="0 0 -0.015"/>
+            </frame>
+          </body>
+        </body>
+      </body>
+      <body name="BR_hip_link" pos="-0.12675 -0.032 0">
+        <inertial pos="0 -0.01624 0" quat="0.5 0.5 -0.5 0.5" mass="0.9" diaginertia="0.000313765 0.000283663 0.000180835"/>
+        <joint name="BR_hip_joint" range="-1 1" actuatorfrcrange="-10 10" axis="1 0 0"/>
+        <geom size="0.01875 0.02635 0.01585" pos="0 -0.01624 0" type="box"/>
+        <body name="BR_thigh_link" pos="0 -0.06109 0">
+          <inertial pos="0 0 -0.01759" mass="0.2" diaginertia="7.39693e-05 6.58542e-05 3.75182e-05"/>
+          <joint name="BR_shoulder_joint" range="-2.5 2.5" actuatorfrcrange="-10 10" axis="0 1 0"/>
+          <geom size="0.01485 0.0185 0.0277" pos="0 0 -0.01759" type="box"/>
+          <body name="BR_shin_link" pos="0 0 -0.10518">
+            <inertial pos="0 0 -0.053" mass="0.1" diaginertia="0.00010417 0.00010417 6.67e-06"/>
+            <joint name="BR_knee_joint" range="-2.5 -0.1" actuatorfrcrange="-10 10" axis="0 1 0"/>
+            <geom size="0.01 0.01 0.055" pos="0 0 -0.053" type="box"/>
+            <frame pos="0 0 -0.108">
+              <geom size="0.015"/>
+              <frame pos="0 0 -0.015"/>
+            </frame>
+          </body>
+        </body>
+      </body>
+    </body>
+  </worldbody>
+
+  <sensor>
+    <accelerometer name="imu_acc"                    site="imu_site" noise="0.05"  cutoff="0"/>
+    <gyro          name="imu_gyro"                   site="imu_site" noise="0.01"  cutoff="0"/>
+    <framequat     name="imu_quat" objtype="site" objname="imu_site" noise="0.001" cutoff="0"/>
+  </sensor>
+
+</mujoco>
