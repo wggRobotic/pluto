@@ -141,7 +141,7 @@ std::array<Eigen::Vector3d, 4> MPCController::calculate_ground_forces(
     if (status == qpOASES::SUCCESSFUL_RETURN || status == qpOASES::RET_MAX_NWSR_REACHED) qp_solver.getPrimalSolution(solution.data());
     else { Log("ERROR: QP failed! Status: %d - %s", (int32_t)status, qpOASES::MessageHandling::getErrorCodeMessage(status)); return forces; }
 
-    for (uint32_t l = 0; l < 4; l++) if (col[0][l] >= 0) forces[l] = solution.segment<3>(col[0][l]);
+    for (uint32_t l = 0; l < 4; l++) if (col[0][l] >= 0) forces[l] = -solution.segment<3>(col[0][l]);
 
     return forces;
 }

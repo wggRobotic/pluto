@@ -39,6 +39,8 @@ def main():
         "planned_robot_trajectory.dt": 0.03,
         "planned_robot_trajectory.length": 12,
 
+        "initial_cmd_height" : 0.18,
+
         "mpc" : 
         {
             "debug_log" : False,

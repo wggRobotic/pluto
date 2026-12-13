@@ -72,8 +72,11 @@ public:
                 js.legs[i/3].vel[i%3]    = d->qvel[dof_adr];
                 js.legs[i/3].torque[i%3] = d->qfrc_actuator[dof_adr];
             }
+
             system->update_imu(imu_data);
-            system->step(js);
+            auto torques = system->step(js);
+
+            for (uint32_t i = 0; i < 12; i++) d->ctrl[actuators[i].ctrl_adr] = torques[i/3][i%3];
 
             if (mpc_rate_counter % mpc_rate == 0)
             {
@@ -226,7 +229,7 @@ public:
 
                     mpc_rate_counter = 0;
                     step_counter = 0;
-                    imu_timer = 0.0;
+                    imu_timer = imu_dt;
                 }
             }
 

@@ -8,6 +8,7 @@
 #include <geometry_msgs/msg/pose_stamped.hpp>
 #include <geometry_msgs/msg/pose_array.hpp>
 #include <trajectory_msgs/msg/multi_dof_joint_trajectory.hpp>
+#include <tf2_msgs/msg/tf_message.hpp>
 
 class ROSCommunicator : public Communicator, Logger, ParameterSpace
 {
@@ -46,6 +47,7 @@ public:
                 if (rclcpp::Time(msg->header.stamp).seconds() + cmd_timeout > common::get_time()) pose_msg.set(*msg);
             }
         );
+        pose_msg.value.pose.position.z = parameter("initial_cmd_height").asDouble().get(0.18);
 
         target_trajectories_pub = node->create_publisher<trajectory_msgs::msg::MultiDOFJointTrajectory>("debug/target_foot_trajectories", 1);
         current_trajectories_pub = node->create_publisher<trajectory_msgs::msg::MultiDOFJointTrajectory>("debug/current_foot_trajectories", 1);
@@ -63,6 +65,9 @@ public:
         mpc_ground_forces_msg.poses.resize(4); target_joint_torques_msg.poses.resize(4); target_joint_positions_msg.poses.resize(4);
 
         joint_state_pub = node->create_publisher<sensor_msgs::msg::JointState>("joint_states", 1);
+
+        estimated_state_pub = node->create_publisher<tf2_msgs::msg::TFMessage>("tf", 1);
+        estimated_state_msg.transforms.resize(1);
 
         spin_thread = std::thread([this](){rclcpp::spin(node);});
     }
@@ -90,6 +95,9 @@ public:
 
     rclcpp::Publisher<sensor_msgs::msg::JointState>::SharedPtr joint_state_pub;
     sensor_msgs::msg::JointState joint_state_msg;
+
+    rclcpp::Publisher<tf2_msgs::msg::TFMessage>::SharedPtr estimated_state_pub;
+    tf2_msgs::msg::TFMessage estimated_state_msg;
 
     virtual std::string get_description() override
     {
@@ -211,6 +219,24 @@ public:
         joint_state_msg.header.stamp = rclcpp::Time((int64_t)(common::get_time() * 1e9), RCL_SYSTEM_TIME);
 
         joint_state_pub->publish(joint_state_msg);
+    }
+
+    virtual void pub_estimated_state(Sophus::SE3d& pose, const std::string& parent, const std::string& child) override
+    {
+        estimated_state_msg.transforms[0].header.stamp = rclcpp::Time((int64_t)(common::get_time() * 1e9), RCL_SYSTEM_TIME);
+        estimated_state_msg.transforms[0].header.frame_id = parent;
+        estimated_state_msg.transforms[0].child_frame_id = child;
+
+        estimated_state_msg.transforms[0].transform.translation.x = pose.translation().x();
+        estimated_state_msg.transforms[0].transform.translation.y = pose.translation().y();
+        estimated_state_msg.transforms[0].transform.translation.z = pose.translation().z();
+
+        estimated_state_msg.transforms[0].transform.rotation.w = pose.so3().unit_quaternion().w();
+        estimated_state_msg.transforms[0].transform.rotation.x = pose.so3().unit_quaternion().x();
+        estimated_state_msg.transforms[0].transform.rotation.y = pose.so3().unit_quaternion().y();
+        estimated_state_msg.transforms[0].transform.rotation.z = pose.so3().unit_quaternion().z();
+
+        estimated_state_pub->publish(estimated_state_msg);
     }
 };
 

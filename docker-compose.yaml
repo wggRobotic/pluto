@@ -9,6 +9,7 @@ services:
     volumes:
       - /tmp/.X11-unix:/tmp/.X11-unix
       - ./config:/pluto/config:ro
+      - ./launch:/pluto/launch:ro
 
     devices:
       - /dev/dri:/dev/dri
@@ -23,4 +24,4 @@ services:
     network_mode: "host"
 
     working_dir: /pluto
-    command: python3 config/launch_sim.py -mpc
+    command: python3 launch/sim.py -mpc -p

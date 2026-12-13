@@ -171,6 +171,7 @@ std::array<Eigen::Vector3d, 4> BasicWalkSystem::step(JointStates& js)
 
     com->pub_target_joint_torques(torques, js.time);
     com->pub_trajectories(frame.ref_foot_states, frame.current_foot_states, js.time);
+    com->pub_estimated_state(estimated_state.pose, "world_estimate", "base_link");
     frame.last_js = js;
 
     return torques;

@@ -16,6 +16,7 @@ public:
     virtual void pub_target_joint_torques(std::array<Eigen::Vector3d, 4>& torques, double time) {}
     virtual void pub_target_joint_positions(std::array<Eigen::Vector3d, 4>& positions, double time) {}
     virtual void pub_joint_state(RobotConfig& cfg, JointStates& js) {}
+    virtual void pub_estimated_state(Sophus::SE3d& pose, const std::string& parent, const std::string& child) {}
 
     virtual ~Communicator() {}
 

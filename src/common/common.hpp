@@ -42,9 +42,10 @@ inline void sleep(double duration)
 template<typename T>
 class Atomic
 {
+public:
     T value;
     std::mutex m;
-public:
+
     T get()
     {
         T copy;
