@@ -27,11 +27,9 @@ public:
 
     RobotConfig* cfg;
 
-    std::vector<Eigen::Vector3d> forces_send, forces;
-    std::vector<TrajectoryPoint> trajectory_rec;
-    std::array<double, 2> partial_durations_rec = {1.0, 0.0};
-    std::array<double, 4> periods_rec = {0.0, 0.0, 0.0, 0.0};
-    std::mutex mutex;
+    Eigen::Vector3d forces[4];
+    LegPhaseTarget leg_phases[4];
+    std::atomic_int ready;
     
     bool debug_log;
 

@@ -1,4 +1,4 @@
-#include "controllers.hpp"
+#include "mpc_controller.hpp"
 
 bool MPCController::create()
 {
@@ -33,30 +33,10 @@ bool MPCController::create()
         
     forces_send.resize(4, Eigen::Vector3d::Zero()); forces.resize(4);
 
-    update_callback = createCallback<std::vector<double>*, std::vector<double>*, std::vector<TrajectoryPoint>*, std::vector<Eigen::Vector3d>*>(
-        {"update_mpc/gait_periods", "update_mpc/partial_gait_durations", "update_mpc/robot_target_trajectory", "update_mpc/ground_forces"},
-        [this](std::vector<double>** periods_in, std::vector<double>** partial_durations_in, std::vector<TrajectoryPoint>** target_trajectory_in, std::vector<Eigen::Vector3d>** forces_out){
-            if (*periods_in == NULL)            POND_LOG_RETURN("update_mpc/gait_periods            is NULL");
-            if (*partial_durations_in == NULL)  POND_LOG_RETURN("update_mpc/partial_gait_durations  is NULL");
-            if (*target_trajectory_in == NULL)  POND_LOG_RETURN("update_mpc/robot_target_trajectory is NULL");
-            // trajectory starts at current state
-            if (target_trajectory_in[0]->size() < mpc_N+1) POND_LOG_RETURN("update_mpc/robot_target_trajectory.size (%d) < mpc_N+1 (%d)", target_trajectory_in[0]->size(), mpc_N+1);
-            // TODO (maybe): check time deltas
-            
-            std::lock_guard<std::mutex> lock(mutex);
-
-            for (uint32_t i = 0; i < 2; i++) partial_durations_rec[i] = partial_durations_in[0][0][i];
-            for (uint32_t i = 0; i < 4; i++) periods_rec[i] = periods_in[0][0][i];
-
-            trajectory_rec = **target_trajectory_in;
-            *forces_out = &forces_send;
-        }
-    );
-
-    return POND_SUCCESS;
+    return true;
 }
 
-void MPCController::onShutdownTF() { update_callback.destroy();}
+void MPCController::destory() { }
 
 void MPCController::onFrame()
 {
@@ -152,8 +132,8 @@ void MPCController::calculate_forces()
     // Quick check for NaN in H and g or no stance feet
     if (bool H_nan = H.hasNaN(), g_nan = g.hasNaN(); H_nan || g_nan || nC == 0)
     {
-        if (H_nan) POND_LOG("ERROR H contains NaN!");
-        if (g_nan) POND_LOG("ERROR g contains NaN!");
+        if (H_nan) Log("ERROR: H contains NaN!");
+        if (g_nan) Log("ERROR: g contains NaN!");
         return;
     }
 
@@ -204,21 +184,21 @@ void MPCController::calculate_forces()
     options.enableFlippingBounds = qpOASES::BT_FALSE;
     qp_solver.setOptions(options);
 
-    double qp_start_time = pond::get_monotonic_time();
+    double qp_start_time = common::get_monotonic_time();
 
     qpOASES::returnValue status = qp_solver.init(H.data(), g.data(), A.data(), lb.data(), ub.data(), lbA.data(), ubA.data(), nWSR, NULL, NULL, NULL, NULL, NULL, NULL);
     
-    if (debug_log) POND_LOG("QP solve time: %.2f ms (%d iterations)", (pond::get_monotonic_time() - qp_start_time)*1000.0, nWSR);
+    if (debug_log) Log("QP solve time: %.2f ms (%d iterations)", (common::get_monotonic_time() - qp_start_time)*1000.0, nWSR);
 
     if (status == qpOASES::SUCCESSFUL_RETURN || status == qpOASES::RET_MAX_NWSR_REACHED)
     {
         qp_solver.getPrimalSolution(solution.data());
-        if (debug_log && status == qpOASES::RET_MAX_NWSR_REACHED) POND_LOG("Max iterations reached (%d)", mpc_max_iter);
+        if (debug_log && status == qpOASES::RET_MAX_NWSR_REACHED) Log("Max iterations reached (%d)", mpc_max_iter);
     }
     else
     {
-        POND_LOG("ERROR QP failed! Status: %d - %s", status, qpOASES::MessageHandling::getErrorCodeMessage(status));
-        POND_LOG("Trying unconstrained Eigen fallback solution...");
+        Log("ERROR: QP failed! Status: %d - %s", status, qpOASES::MessageHandling::getErrorCodeMessage(status));
+        Log("Trying unconstrained Eigen fallback solution...");
 
         Eigen::LLT<Eigen::MatrixXd> llt(H + 1e-4 * Eigen::MatrixXd::Identity(nV, nV));
         
@@ -226,11 +206,11 @@ void MPCController::calculate_forces()
         {
             solution = llt.solve(-g);
             double fallback_norm = solution.norm();
-            POND_LOG("Eigen fallback succeeded, solution norm: %.4f", fallback_norm);
+            Log("Eigen fallback succeeded, solution norm: %.4f", fallback_norm);
         }
-        else POND_LOG_RETURN("ERROR Eigen LLT decomposition failed");
+        else Log("ERROR: Eigen LLT decomposition failed");
     }
-    if (double solution_norm = solution.norm(); solution_norm < 1e-10) POND_LOG("Solution is all zeros (norm=%.2e)", solution_norm);
+    if (double solution_norm = solution.norm(); solution_norm < 1e-10) Log("Solution is all zeros (norm=%.2e)", solution_norm);
 
     for (uint32_t i = 0; i < 4; i++) forces[i] = solution.segment<3>(3 * i);
 }

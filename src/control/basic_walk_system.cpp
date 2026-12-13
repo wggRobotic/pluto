@@ -39,7 +39,26 @@ bool BasicWalkSystem::create()
 
 std::array<Eigen::Vector3d, 4> BasicWalkSystem::step(JointStates& js)
 {
+    TrajectoryPoint current_foot_states[4], ref_foot_states[4];
+
     com->pub_joint_state(cfg, js);
+    
+    for (uint32_t i = 0; i < 4; i++)
+    {
+        // kinematics / dynamics
+        leg_controller.calculate_leg_mechanics(i, js.legs[i].pos, js.legs[i].vel, imu.pose.so3().inverse() * Eigen::Vector3d(0.0, 0.0, -9.81));
+
+        filtered_joint_accelerations[i] =
+                     joint_acc_filter_alpha  * (js.legs[i].vel-last_joint_states.legs[i].vel) / (js.time-last_joint_states.time)
+            + (1.0 - joint_acc_filter_alpha) * filtered_joint_accelerations[i];
+
+        current_foot_states[i].pose.translation() = imu.pose.so3() * leg_controller.mechanics[i].p_foot;
+        current_foot_states[i].lin_vel            = imu.pose.so3() * leg_controller.mechanics[i].v_foot;
+        current_foot_states[i].lin_acc            = imu.pose.so3() * (
+            leg_controller.mechanics[i].jacobian_dot * js.legs[i].vel +
+            leg_controller.mechanics[i].jacobian     * filtered_joint_accelerations[i]
+        );
+    }
 
     TrajectoryPoint cmd = com->get_cmd();
     {
@@ -52,21 +71,10 @@ std::array<Eigen::Vector3d, 4> BasicWalkSystem::step(JointStates& js)
     
     gait_scheduler.frame(js.time);
     std::array<Eigen::Vector3d, 4> torques;
-    TrajectoryPoint current_foot_states[4], ref_foot_states[4];
+    
 
     for (uint32_t i = 0; i < 4; i++)
     {
-        // kinematics / dynamics
-        leg_controller.update_leg_dynamics(i, js.legs[i].pos, js.legs[i].vel, imu.pose.so3().inverse() * Eigen::Vector3d(0.0, 0.0, -9.81));
-
-        filtered_joint_accelerations[i] =
-                     joint_acc_filter_alpha  * (js.legs[i].vel-last_joint_states.legs[i].vel) / (js.time-last_joint_states.time)
-            + (1.0 - joint_acc_filter_alpha) * filtered_joint_accelerations[i];
-
-        current_foot_states[i].pose.translation() = imu.pose.so3() * leg_controller.dynamics[i].p_foot;
-        current_foot_states[i].lin_vel = imu.pose.so3() * leg_controller.dynamics[i].v_foot;
-        current_foot_states[i].lin_acc = imu.pose.so3() * (leg_controller.dynamics[i].jacobian_dot * js.legs[i].vel + leg_controller.dynamics[i].jacobian * filtered_joint_accelerations[i]);
-
         // gait
 
         phase_targets[i].end_time = gait_scheduler.legs[i].phase_start_time + gait_scheduler.legs[i].phase.duration;

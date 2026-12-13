@@ -3,7 +3,7 @@
 #include "leg_controller.hpp"
 #include "mpc_controller.hpp"
 #include "gait_scheduler.hpp"
-#include "foot_trajectory/foot_trajectory_controller.hpp"
+#include "foot_trajectory_controller.hpp"
 #include "communicator.hpp"
 
 class BasicWalkSystem : public Logger, ParameterSpace

@@ -31,10 +31,9 @@ add_library(pluto_sim STATIC
 
     src/control/basic_walk_system.cpp
     src/control/gait_scheduler.cpp
-    src/control/foot_trajectory/foot_trajectory.cpp
-    src/control/foot_trajectory/foot_trajectory_controller.cpp
+    src/control/foot_trajectory_controller.cpp
     src/control/leg_controller.cpp
-    
+    src/control/mpc_controller.cpp
 )
 
 target_include_directories(pluto_sim PRIVATE src/ src/common/)
