@@ -140,7 +140,7 @@ public:
         ros.accelerations[0].linear.z = point.lin_acc.z();
     }
     
-    virtual void pub_trajectories(TrajectoryPoint (&targets)[4], TrajectoryPoint (&currents)[4], double time) override
+    virtual void pub_trajectories(std::array<TrajectoryPoint, 4>& targets, std::array<TrajectoryPoint, 4>& currents, double time) override
     {
         target_trajectories_msg.header.stamp = current_trajectories_msg.header.stamp = rclcpp::Time((int64_t)(time * 1e9), RCL_SYSTEM_TIME);
 

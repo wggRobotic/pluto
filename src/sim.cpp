@@ -42,8 +42,8 @@ public:
     std::shared_ptr<Communicator> com;
 
     double imu_dt, imu_timer, dt;
-    uint32_t read_to_write_steps, post_write_steps, period_steps, step_counter, per_frame_steps, per_click_steps;
-    uint32_t mpc_delay_steps, mpc_delay_step_counter;
+    uint32_t read_to_write_steps, post_write_steps, period_steps, step_counter;
+    uint32_t per_frame_steps, per_click_steps, mpc_rate, mpc_rate_counter;
 
     TrajectoryPoint imu_data;
 
@@ -74,6 +74,15 @@ public:
             }
             system->update_imu(imu_data);
             system->step(js);
+
+            if (mpc_rate_counter % mpc_rate == 0)
+            {
+                system->copy_to_mpc();
+                system->run_mpc();
+            }
+            else if (mpc_rate_counter % mpc_rate == 1) system->copy_from_mpc();
+
+            mpc_rate_counter++;
         }
 
         step_counter++;
@@ -97,11 +106,11 @@ public:
     bool init()
     {
         imu_dt = 1.0 / parameter("sim.imu_frequency").asDouble().get(100.0);
-        dt = parameter("sim.dt").asDouble().get(0.001);
+        dt =           parameter("sim.dt")           .asDouble().get(0.001);
+        mpc_rate =     parameter("sim.mpc_rate")     .asInt()   .get(3);
 
         read_to_write_steps = parameter("sim.steps.read_to_write").asInt().get(5);
         post_write_steps =    parameter("sim.steps.post_write")   .asInt().get(5);
-        mpc_delay_steps =     parameter("sim.steps.mpc_delay")    .asInt().get(4);
         per_frame_steps =     parameter("sim.steps.per_frame")    .asInt().get(2);
         per_click_steps =     parameter("sim.steps.per_click")    .asInt().get(2);
 
@@ -215,7 +224,7 @@ public:
 
                     sim->AddToHistory();
 
-                    mpc_delay_step_counter = 0;
+                    mpc_rate_counter = 0;
                     step_counter = 0;
                     imu_timer = 0.0;
                 }

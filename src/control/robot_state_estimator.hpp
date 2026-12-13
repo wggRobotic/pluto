@@ -19,7 +19,7 @@ public:
     RobotStateEstimator(std::shared_ptr<ParameterManager>& pm, RobotConfig* robot_cfg) : Logger("state_estimator"), ParameterSpace(pm), cfg(robot_cfg) {}
 
     bool create();
-    void estimate(double time);
+    TrajectoryPoint estimate_state(TrajectoryPoint& body_imu_data, leg_mechanics (&mechanics)[4], std::array<double, 4>& contact_trusts, double time);
 
     struct
     {
@@ -27,6 +27,7 @@ public:
         struct { double foot_position, imu_position, imu_velocity; } process;
     } noise;
 
+    double high_suspect_number;
     double last_time;
     RobotConfig* cfg;
 
@@ -34,7 +35,5 @@ public:
 
     // work data
     Vector18 x_hat;
-
-    Vector12 ps, vs;
     Matrix18x18 P;
 };

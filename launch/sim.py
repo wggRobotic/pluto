@@ -36,7 +36,27 @@ def main():
 
         "base_foot_offsets" : [0.15, 0.13, 0.17],
 
-        "sim": 
+        "planned_robot_trajectory.dt": 0.03,
+        "planned_robot_trajectory.length": 12,
+
+        "mpc" : 
+        {
+            "debug_log" : False,
+            "robot.f_range" : [0.0, 300.0],
+            "robot.mu" : 0.6,
+            "max_iter" : 100,
+            "alpha"    : 0.0001,
+
+            "Q_weights": [
+                0.25, 6.5, 10.0,  # roll pitch yaw 
+                2.0,  2.0, 50.0,  # x y z
+                0.0,  0.0, 0.3,   # roll- pitch- yaw- velocity
+                0.2,  0.2, 0.1,   # x- y- z- velocity
+                0.0 # g (gravity state) - constant
+            ]
+        },
+
+        "sim" : 
         {
             "start_paused" : True if "-p" in sys.argv else False,
             "model_path" : "build/"+MUJOCO_PATH,
@@ -55,9 +75,10 @@ def main():
             # control loop simulation
             "imu_frequency" : 100.0,
             "dt" : 0.0005,
+            "mpc_rate" : 3,
+
             "steps.read_to_write" : 10,
             "steps.post_write" : 10,
-            "steps.mpc_delay" : 8,
             "steps.per_frame" : 4,
             "steps.per_click" : 10
         }        

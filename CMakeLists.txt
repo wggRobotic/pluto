@@ -34,12 +34,13 @@ add_library(pluto_sim STATIC
     src/control/foot_trajectory_controller.cpp
     src/control/leg_controller.cpp
     src/control/mpc_controller.cpp
+    src/control/robot_state_estimator.cpp
 )
 
 target_include_directories(pluto_sim PRIVATE src/ src/common/)
 
 target_link_libraries(pluto_sim PUBLIC
-    Eigen3::Eigen Sophus::Sophus
+    Eigen3::Eigen Sophus::Sophus qpOASES
     urdfdom::urdfdom_model
     rclcpp::rclcpp
     mujoco::mujoco mujoco::libmujoco_simulate glfw

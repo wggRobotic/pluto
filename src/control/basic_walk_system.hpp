@@ -4,17 +4,22 @@
 #include "mpc_controller.hpp"
 #include "gait_scheduler.hpp"
 #include "foot_trajectory_controller.hpp"
+#include "robot_state_estimator.hpp"
 #include "communicator.hpp"
 
 class BasicWalkSystem : public Logger, ParameterSpace
 {
 public:
     BasicWalkSystem(std::shared_ptr<ParameterManager>& pm, std::shared_ptr<Communicator> communicator)
-        : Logger("walk_system"), ParameterSpace(pm), cfg(pm), com(communicator),
-        mpc_controller(pm, &cfg), leg_controller(pm, &cfg), gait_scheduler(pm), trajectory_controller(pm) {}
+      : Logger("walk_system"), ParameterSpace(pm), cfg(pm), com(communicator),
+        gait_scheduler(pm), mpc_controller(pm, &cfg), leg_controller(pm, &cfg),
+        trajectory_controller(pm), state_estimator(pm, &cfg) {}
 
     bool create();
-    void destroy();
+    
+    void copy_to_mpc();
+    void copy_from_mpc();
+    void run_mpc();
 
     std::array<Eigen::Vector3d, 4> step(JointStates& js);
 
@@ -29,10 +34,29 @@ public:
     MPCController mpc_controller;
     LegController leg_controller;
     FootTrajectoryController trajectory_controller;
+    RobotStateEstimator state_estimator;
 
-    LegPhaseTarget phase_targets[4];
-    Eigen::Vector3d filtered_joint_accelerations[4];
-    JointStates last_joint_states;
+    struct
+    {
+        double time;
+        std::array<TrajectoryPoint, 4> current_foot_states, ref_foot_states;
+        std::array<LegPhaseTarget, 4> phase_targets;
+        std::array<Eigen::Vector3d, 4> joint_acc_lpf;
+        JointStates last_js;
 
-    double joint_acc_filter_alpha;
+        std::array<Eigen::Vector3d, 4> ground_forces;
+    } frame;
+
+    struct
+    {
+        double time;
+        std::vector<TrajectoryPoint> planned_robot_trajectory;
+        std::array<LegPhaseTarget, 4> phase_targets;
+        std::array<Eigen::Vector3d, 4> foot_positions;
+
+        std::array<Eigen::Vector3d, 4> ground_forces;
+    } mpc_frame;
+
+    double joint_acc_filter_alpha;  double robot_trajectory_dt;
+    uint32_t robot_trajectory_length;
 };

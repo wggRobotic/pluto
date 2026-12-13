@@ -42,7 +42,7 @@ std::array<Eigen::Vector3d, 4> MPCController::calculate_ground_forces(
     uint32_t step_N = traj.size() - 1;
 
     std::vector<Eigen::Vector3d> rpy(step_N + 1);
-    for (uint32_t i = 0; i <= step_N; i++) rpy[i] = quat_to_rpy(traj[i].pose.unit_quaternion());
+    for (uint32_t i = 0; i <= step_N; i++) rpy[i] = quat_to_rpy(traj[i].pose.so3().unit_quaternion());
     for (uint32_t i = 1; i <= step_N; i++) rpy[i][2] = rpy[i-1][2] + std::remainder(rpy[i][2] - rpy[i-1][2], 2.0 * M_PI);
 
     double avg_yaw = 0;
@@ -68,8 +68,8 @@ std::array<Eigen::Vector3d, 4> MPCController::calculate_ground_forces(
     for (uint32_t n = 0; n < step_N; n++)
     {
         Matrix13x12 B_c = Matrix13x12::Zero();
-        auto yaw_rot = Sophus::SO3d::rotZ(rpy[n][2]).matrix();
-        Eigen::Matrix3d I_hat_inv = (yaw_rot * cfg->body.inertia * yaw_rot.transpose()).inverse();
+        auto rot_mat = traj[n].pose.so3().matrix();
+        Eigen::Matrix3d I_hat_inv = (rot_mat * cfg->body.inertia * rot_mat.transpose()).inverse();
 
         for (uint32_t l = 0; l < 4; l++)
         {

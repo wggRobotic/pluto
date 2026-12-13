@@ -35,4 +35,6 @@ public:
         Eigen::Matrix3d inertia;
         double mass;
     } body;
+
+    Sophus::SE3d imu_pose;
 };

@@ -119,6 +119,9 @@
   <xacro:box_link_no_mass name="head"            size_x="0.035" size_y="0.114" size_z="0.075" xyz="0 0 0" color="yellow"/>
   <xacro:box_link_no_mass name="rear"            size_x="0.035" size_y="0.114" size_z="0.075" xyz="0 0 0" color="yellow"/>
 
+  <joint name="imu_joint" type="fixed"> <origin xyz="0 0 0" rpy="0 0 0"/> <parent link="base_link"/> <child link="imu"/> </joint>
+  <link name="imu"/>
+
   <joint name="connector_front_joint" type="fixed"> <origin xyz=" 0.1305 0 0" rpy="0 0 0"/> <parent link="base_link"/> <child link="connector_front"/> </joint>
   <joint name="connector_back_joint"  type="fixed"> <origin xyz="-0.1305 0 0" rpy="0 0 0"/> <parent link="base_link"/> <child link="connector_back"/> </joint>
   <joint name="head_joint"            type="fixed"> <origin xyz=" 0.04 0 0"   rpy="0 0 0"/> <parent link="connector_front"/> <child link="head"/> </joint>

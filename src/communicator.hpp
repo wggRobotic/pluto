@@ -11,7 +11,7 @@ public:
     virtual double get_gait_duration() { return 1.0;}
     virtual GaitType get_gait_type() {return GaitType::STAND;}
 
-    virtual void pub_trajectories(TrajectoryPoint (&targets)[4], TrajectoryPoint (&currents)[4], double time) {}
+    virtual void pub_trajectories(std::array<TrajectoryPoint, 4>& targets, std::array<TrajectoryPoint, 4>& currents, double time) {}
     virtual void pub_mpc_ground_forces(std::array<Eigen::Vector3d, 4>& forces, double time) {}
     virtual void pub_target_joint_torques(std::array<Eigen::Vector3d, 4>& torques, double time) {}
     virtual void pub_target_joint_positions(std::array<Eigen::Vector3d, 4>& positions, double time) {}

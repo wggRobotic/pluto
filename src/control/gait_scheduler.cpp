@@ -38,6 +38,38 @@ void GaitScheduler::frame(double time)
     }
 }
 
+void GaitScheduler::plan_robot_trajectory(uint32_t length, double dt, TrajectoryPoint& cmd, TrajectoryPoint& current)
+{
+    planned_trajectory.resize(length+1);
+
+    Eigen::Matrix3d R = cmd.pose.so3().matrix();
+    Eigen::Vector2d cmd_rp(
+        std::atan2(R(2, 1), R(2, 2)),
+        std::atan2(-R(2, 0), std::hypot(R(2, 1), R(2, 2)))
+    );
+
+    planned_trajectory[0].pose = cmd.pose;
+    planned_trajectory[0].lin_vel = cmd.lin_vel;
+    
+    for (uint32_t i = 1; i <= length; i++)
+    {
+        double yaw = cmd.ang_vel[2]*dt*i;
+
+        planned_trajectory[i].pose.so3() = Sophus::SO3d(
+            Eigen::AngleAxisd(yaw, Eigen::Vector3d::UnitZ()) *
+            (Eigen::AngleAxisd(cmd_rp[1], Eigen::Vector3d::UnitY()) *
+            Eigen::AngleAxisd(cmd_rp[0], Eigen::Vector3d::UnitX()))
+        );
+
+        planned_trajectory[i].pose.translation() = planned_trajectory[i-1].pose.translation() + dt * planned_trajectory[i-1].lin_vel;
+        
+        planned_trajectory[i].ang_vel = cmd.ang_vel;
+        planned_trajectory[i].lin_vel = Sophus::SO3d::rotZ(yaw) * cmd.lin_vel;
+    }
+
+    planned_trajectory[0] = current;
+}
+
 void GaitScheduler::set_gait(GaitType target_gait)
 {
     gait = target_gait; set_gait_duration(gait_duration);

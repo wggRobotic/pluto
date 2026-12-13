@@ -19,6 +19,7 @@ bool RobotConfig::load_from_urdf(const std::string& urdf)
     auto foot_link_names = parameter("foot_link_names").asStringArray().getStrict();
     if (!foot_link_names) LOG_RETURN_FALSE("ERROR: foot_link_names not set");
     if (foot_link_names->size() < 4) LOG_RETURN_FALSE("ERROR: foot_link_names.size (%d) < 4", foot_link_names->size());
+    auto imu_link_name = parameter("imu_link_name").asString().get("imu");
 
     urdf::ModelInterfaceSharedPtr model;
 
@@ -35,6 +36,11 @@ bool RobotConfig::load_from_urdf(const std::string& urdf)
         root_interial->ixx, root_interial->ixy, root_interial->ixz,
         root_interial->ixy, root_interial->iyy, root_interial->iyz,
         root_interial->ixz, root_interial->iyz, root_interial->izz;
+
+    auto imu = model->links_.find(imu_link_name);
+
+    if (imu == model->links_.end()) LOG_RETURN_FALSE("ERROR: Could not find link %s in urdf", imu_link_name.c_str());
+    imu_pose = to_se3d(imu->second->parent_joint->parent_to_joint_origin_transform);
 
     for (uint32_t leg_i = 0; leg_i < 4; leg_i++)
     {
