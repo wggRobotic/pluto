@@ -7,10 +7,10 @@ bool FootTrajectoryController::create()
     swing.T_1_rel  = parameter("swing.T_1_rel") .asDouble().get(0.8);
     swing.jerk_rel = parameter("swing.jerk_rel").asDouble().get(150);
 
-    auto base_pos = parameter("base_foot_offsets").asDoubleArray().getStrict();
+    auto base_pos = parameter("base_stance_position").asDoubleArray().getStrict();
     if (!base_pos) LOG_RETURN_FALSE("ERROR: DoubleArray parameter 'base_foot_offsets' not set");
-    if (base_pos->size() != 3) LOG_RETURN_FALSE("ERROR: parameter 'base_foot_offsets'.size (%d) is not 3", base_pos->size());
-    for (uint32_t i = 0; i < 4; i++) base_positions[i] = Eigen::Vector3d((i/2 ? -1.0 : 1.0) * base_pos->at(0), (i%2 ? -1.0 : 1.0) * base_pos->at(1), -base_pos->at(2));
+    if (base_pos->size() != 2) LOG_RETURN_FALSE("ERROR: parameter 'base_foot_offsets'.size (%d) is not 2", base_pos->size());
+    for (uint32_t i = 0; i < 4; i++) base_positions[i] = Eigen::Vector3d((i/2 ? -1.0 : 1.0) * base_pos->at(0), (i%2 ? -1.0 : 1.0) * base_pos->at(1), 0);
 
     return true;
 }
@@ -20,7 +20,7 @@ Eigen::Vector3d FootTrajectoryController::plan_swing(double start_time, const Ei
     Eigen::Vector3d end_pos = {
         (twist[0] - twist[2] * base_positions[leg_i][1]) * stance_duration / 2.0 + base_positions[leg_i][0],
         (twist[1] + twist[2] * base_positions[leg_i][0]) * stance_duration / 2.0 + base_positions[leg_i][1],
-        base_positions[leg_i][2]
+        0.0
     };
 
     if (!foot_trajectories[leg_i].plan_swing(
@@ -37,12 +37,11 @@ bool FootTrajectory::plan_swing(double start_time, const Eigen::Vector3d& start,
     swing_only.is = true;
     swing_only.start_time = start_time;
     swing_only.start = start;
-    swing_only.half_duration = (start_time - end_time)/2.0;
+    swing_only.half_duration = (end_time - start_time)/2.0;
 
     if (!swing_I_function.f_y.make_polynomial_through_points(
         eq_point<0>(0.0, 0),
-        eq_point<1>(0.0, 0.3/swing_only.half_duration),
-        eq_point<2>(0.0, -0.04/(swing_only.half_duration*swing_only.half_duration)),
+        eq_point<1>(0.0, 0),
 
         eq_point<0>(swing_only.half_duration, mid_height + (start.z() + end.z())/2.0),
         eq_point<1>(swing_only.half_duration, 0.0),
@@ -57,8 +56,7 @@ bool FootTrajectory::plan_swing(double start_time, const Eigen::Vector3d& start,
         eq_point<3>(0.0, jerk_rel /(swing_only.half_duration*swing_only.half_duration * swing_only.half_duration)),
 
         eq_point<0>(swing_only.half_duration, end.z() - start.z()),
-        eq_point<1>(swing_only.half_duration, -0.2/swing_only.half_duration),
-        eq_point<2>(swing_only.half_duration, -0.04/(swing_only.half_duration*swing_only.half_duration))
+        eq_point<1>(swing_only.half_duration, 0)
     )) return false;
 
     double xy_length = (end.segment<2>(0)-start.segment<2>(0)).norm();
@@ -77,7 +75,7 @@ bool FootTrajectory::plan_swing(double start_time, const Eigen::Vector3d& start,
 
     if (!swing_II_function.f_x.make_polynomial_through_points(
 
-        eq_point<0>(0, 0.0),
+        eq_point<0>(0, xy_length/2),
         eq_point<2>(0, 0.0),
         eq_point<1>((T_1_rel*2.0 - 1.0) * swing_only.half_duration, 0.0),
 

@@ -9,6 +9,7 @@
 #include <geometry_msgs/msg/pose_array.hpp>
 #include <trajectory_msgs/msg/multi_dof_joint_trajectory.hpp>
 #include <tf2_msgs/msg/tf_message.hpp>
+#include <nav_msgs/msg/path.hpp>
 
 class ROSCommunicator : public Communicator, Logger, ParameterSpace
 {
@@ -26,7 +27,7 @@ public:
 
         gait_type_sub = node->create_subscription<std_msgs::msg::String>("gait_mode", 1, 
             [this](std_msgs::msg::String::ConstSharedPtr msg) {
-                     if (msg->data == "stand") gait_type.store(GaitType::TROT);
+                     if (msg->data == "stand") gait_type.store(GaitType::STAND);
                 else if (msg->data == "trot")  gait_type.store(GaitType::TROT);
                 else if (msg->data == "walk")  gait_type.store(GaitType::WALK);
             }
@@ -36,7 +37,7 @@ public:
             [this](std_msgs::msg::Float64::ConstSharedPtr msg) {gait_duration.store(msg->data);}
         );
 
-        twist_sub = node->create_subscription<geometry_msgs::msg::TwistStamped>("cmd_vel", 1, 
+        twist_sub = node->create_subscription<geometry_msgs::msg::TwistStamped>("cmd_vel_stamped", 1, 
             [this](geometry_msgs::msg::TwistStamped::ConstSharedPtr msg) {
                 if (rclcpp::Time(msg->header.stamp).seconds() + cmd_timeout > common::get_time()) twist_msg.set(*msg);
             }
@@ -69,6 +70,13 @@ public:
         estimated_state_pub = node->create_publisher<tf2_msgs::msg::TFMessage>("tf", 1);
         estimated_state_msg.transforms.resize(1);
 
+        std::string swing_topics[] = {"FL", "FR", "BL", "BR"}; 
+        for (uint32_t i = 0; i < 4; i++)
+        {
+            swing_trajectories_pubs[i] = node->create_publisher<nav_msgs::msg::Path>("debug/swing_paths/"+swing_topics[i], 1);
+            swing_trajectories_msgs[i].header.frame_id = "base_link";
+        }
+
         spin_thread = std::thread([this](){rclcpp::spin(node);});
     }
     virtual ~ROSCommunicator() {rclcpp::shutdown(); spin_thread.join();};
@@ -99,6 +107,9 @@ public:
     rclcpp::Publisher<tf2_msgs::msg::TFMessage>::SharedPtr estimated_state_pub;
     tf2_msgs::msg::TFMessage estimated_state_msg;
 
+    rclcpp::Publisher<nav_msgs::msg::Path>::SharedPtr swing_trajectories_pubs[4];
+    nav_msgs::msg::Path swing_trajectories_msgs[4];
+
     virtual std::string get_description() override
     {
         uint32_t tries = parameter("ros.description_wait_tries").asInt().get(3);
@@ -118,19 +129,21 @@ public:
     virtual double get_gait_duration() override {return gait_duration.load();}
     virtual GaitType get_gait_type() override {return (GaitType)gait_type.load();}
 
-    virtual TrajectoryPoint get_cmd() override
+    virtual RobotCommand get_cmd() override
     {
-        TrajectoryPoint p;
+        RobotCommand cmd;
         auto twist = twist_msg.get();
         auto pose = pose_msg.get();
 
-        p.pose.translation() = Eigen::Vector3d(pose.pose.position.x, pose.pose.position.y, pose.pose.position.z);
-        p.pose.so3().setQuaternion(Eigen::Quaterniond(pose.pose.orientation.w, pose.pose.orientation.x, pose.pose.orientation.y, pose.pose.orientation.z));
+        Eigen::Matrix3d R = Eigen::Quaterniond(pose.pose.orientation.w, pose.pose.orientation.x, pose.pose.orientation.y, pose.pose.orientation.z).normalized().toRotationMatrix();
+        cmd.roll = std::atan2(R(2, 1), R(2, 2));
+        cmd.pitch = std::atan2(-R(2, 0), std::hypot(R(2, 1), R(2, 2)));
+        cmd.height = pose.pose.position.z;
 
         if (rclcpp::Time(twist.header.stamp).seconds() + cmd_timeout > common::get_time())
-        { p.lin_vel[0] = twist.twist.linear.x; p.lin_vel[1] = twist.twist.linear.y; p.ang_vel[2] = twist.twist.angular.z; }
+        { cmd.lin_x = twist.twist.linear.x; cmd.lin_y = twist.twist.linear.y; cmd.ang_z = twist.twist.angular.z; }
 
-        return p;
+        return cmd;
     }
 
     static inline void trajectory_point_to_ros(TrajectoryPoint& point, trajectory_msgs::msg::MultiDOFJointTrajectoryPoint& ros)
@@ -221,7 +234,7 @@ public:
         joint_state_pub->publish(joint_state_msg);
     }
 
-    virtual void pub_estimated_state(Sophus::SE3d& pose, const std::string& parent, const std::string& child) override
+    virtual void pub_tf(Sophus::SE3d& pose, const std::string& parent, const std::string& child) override
     {
         estimated_state_msg.transforms[0].header.stamp = rclcpp::Time((int64_t)(common::get_time() * 1e9), RCL_SYSTEM_TIME);
         estimated_state_msg.transforms[0].header.frame_id = parent;
@@ -238,6 +251,21 @@ public:
 
         estimated_state_pub->publish(estimated_state_msg);
     }
+
+    virtual void pub_sampled_swing_trajectory(uint32_t leg_i, const std::vector<Eigen::Vector3d>& trajectory) override
+    {
+        swing_trajectories_msgs[leg_i].poses.resize(trajectory.size());
+        for (uint32_t j = 0; j < trajectory.size(); j++)
+        {
+            swing_trajectories_msgs[leg_i].poses[j].header.frame_id = "base_link";
+            swing_trajectories_msgs[leg_i].poses[j].pose.position.x = trajectory[j].x();
+            swing_trajectories_msgs[leg_i].poses[j].pose.position.y = trajectory[j].y();
+            swing_trajectories_msgs[leg_i].poses[j].pose.position.z = trajectory[j].z();
+        }
+
+        swing_trajectories_pubs[leg_i]->publish(swing_trajectories_msgs[leg_i]);
+    }
+
 };
 
 std::shared_ptr<Communicator> Communicator::create_communicator(std::shared_ptr<ParameterManager>& pm)

@@ -55,7 +55,7 @@ std::array<Eigen::Vector3d, 4> MPCController::calculate_ground_forces(
 
     std::vector<Matrix13> A_hat_powers(step_N+1); A_hat_powers[0].setIdentity(); A_hat_powers[1] = Matrix13::Identity() + dt*A_c + 0.5*dt*dt*A_c*A_c;
 
-    auto foot_r_world = foot_positions;
+    auto foot_world_positions = foot_positions;
     bool phase_switched[4] = {false, false, false, false};
     std::vector<std::array<bool, 4>> foot_contacts(step_N);
 
@@ -75,17 +75,15 @@ std::array<Eigen::Vector3d, 4> MPCController::calculate_ground_forces(
         {
             bool prev_phase_switched = phase_switched[l];
             phase_switched[l] = time + dt*n >= phase_targets[l].end_time;
-            if (!prev_phase_switched && phase_switched[l] && !phase_targets[l].stance) foot_r_world[l] = phase_targets[l].swing_target;
+            if (!prev_phase_switched && phase_switched[l] && !phase_targets[l].stance) foot_world_positions[l] = phase_targets[l].swing_target;
 
             col[n][l] = (foot_contacts[n][l] = (phase_targets[l].stance ^ phase_switched[l])) ? 3*nF++ : -1;
 
-            auto& r = foot_r_world[l];
+            Eigen::Vector3d r = foot_world_positions[l] - traj[n].pose.translation();
             Eigen::Matrix3d r_cross; r_cross << 0, -r[2], r[1], r[2], 0, -r[0], -r[1], r[0], 0;
             
             B_c.block<3,3>(6, 3*l) = I_hat_inv * r_cross;
             B_c.block<3,3>(9, 3*l).diagonal().setConstant(1.0/cfg->body.mass);
-
-            r -= traj[n+1].pose.translation() - traj[n].pose.translation();
         }
         
         B_hat_sequence[n] = dt*B_c + 0.5*dt*dt*A_c*B_c;

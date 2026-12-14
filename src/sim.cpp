@@ -74,6 +74,8 @@ public:
             }
 
             system->update_imu(imu_data);
+            if (mpc_rate_counter % mpc_rate == 1) system->copy_from_mpc();
+            
             auto torques = system->step(js);
 
             for (uint32_t i = 0; i < 12; i++) d->ctrl[actuators[i].ctrl_adr] = torques[i/3][i%3];
@@ -83,7 +85,6 @@ public:
                 system->copy_to_mpc();
                 system->run_mpc();
             }
-            else if (mpc_rate_counter % mpc_rate == 1) system->copy_from_mpc();
 
             mpc_rate_counter++;
         }

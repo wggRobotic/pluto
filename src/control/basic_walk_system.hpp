@@ -17,6 +17,8 @@ public:
 
     bool create();
     
+    RobotCommand get_bounded_cmd();
+
     void copy_to_mpc();
     void copy_from_mpc();
     void run_mpc();
@@ -57,6 +59,15 @@ public:
         std::array<Eigen::Vector3d, 4> ground_forces;
     } mpc_frame;
 
+    struct
+    {
+        double roll_max, pitch_max, height_max;
+        double lin_vel_max, ang_vel_max;
+    } cmd_bounds;
+
     double joint_acc_filter_alpha;  double robot_trajectory_dt;
     uint32_t robot_trajectory_length;
+
+    std::array<std::vector<Eigen::Vector3d>, 4> sampled_swing_trajectories;
+    uint32_t swing_trajectory_sample_count;
 };

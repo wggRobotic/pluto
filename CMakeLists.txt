@@ -22,6 +22,7 @@ find_package(visualization_msgs REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(tf2_msgs REQUIRED)
 find_package(trajectory_msgs REQUIRED)
+find_package(nav_msgs REQUIRED)
 
 add_library(pluto_sim STATIC
     src/sim.cpp
@@ -53,6 +54,7 @@ ament_target_dependencies(pluto_sim PUBLIC
   std_msgs
   tf2_msgs
   trajectory_msgs
+  nav_msgs
 )
 
 set_target_properties(pluto_sim PROPERTIES

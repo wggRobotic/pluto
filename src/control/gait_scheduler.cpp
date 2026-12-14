@@ -14,7 +14,20 @@ void GaitScheduler::create()
     }
 }
 
-void GaitScheduler::set_gait_duration(double duration) {gait_duration = duration; swing_time = swing_lengths[gait] * duration; stance_time = duration - swing_time;}
+void GaitScheduler::set_gait_duration(double duration) {
+    gait_duration = duration;
+
+    if (gait == GaitType::STAND)
+    {
+        swing_time = 0.0;
+        stance_time = 100000.0;
+    }
+    else
+    {
+        swing_time = swing_lengths[gait] * duration;
+        stance_time = duration - swing_time;
+    }
+}
 
 void GaitScheduler::frame(double time)
 {
@@ -38,36 +51,30 @@ void GaitScheduler::frame(double time)
     }
 }
 
-void GaitScheduler::plan_robot_trajectory(uint32_t length, double dt, TrajectoryPoint& cmd, TrajectoryPoint& current)
+void GaitScheduler::plan_robot_trajectory(uint32_t length, double dt, RobotCommand& cmd, TrajectoryPoint& current_rel)
 {
     planned_trajectory.resize(length+1);
 
-    Eigen::Matrix3d R = cmd.pose.so3().matrix();
-    Eigen::Vector2d cmd_rp(
-        std::atan2(R(2, 1), R(2, 2)),
-        std::atan2(-R(2, 0), std::hypot(R(2, 1), R(2, 2)))
-    );
-
-    planned_trajectory[0].pose = cmd.pose;
-    planned_trajectory[0].lin_vel = cmd.lin_vel;
+    planned_trajectory[0].pose.translation().y() = cmd.height;
+    planned_trajectory[0].lin_vel = Eigen::Vector3d(cmd.lin_x, cmd.lin_y, 0);
     
     for (uint32_t i = 1; i <= length; i++)
     {
-        double yaw = cmd.ang_vel[2]*dt*i;
+        double yaw = cmd.ang_z*dt*i;
 
         planned_trajectory[i].pose.so3() = Sophus::SO3d(
             Eigen::AngleAxisd(yaw, Eigen::Vector3d::UnitZ()) *
-            (Eigen::AngleAxisd(cmd_rp[1], Eigen::Vector3d::UnitY()) *
-            Eigen::AngleAxisd(cmd_rp[0], Eigen::Vector3d::UnitX()))
+            (Eigen::AngleAxisd(cmd.pitch, Eigen::Vector3d::UnitY()) *
+            Eigen::AngleAxisd(cmd.roll, Eigen::Vector3d::UnitX()))
         );
 
         planned_trajectory[i].pose.translation() = planned_trajectory[i-1].pose.translation() + dt * planned_trajectory[i-1].lin_vel;
         
-        planned_trajectory[i].ang_vel = cmd.ang_vel;
-        planned_trajectory[i].lin_vel = Sophus::SO3d::rotZ(yaw) * cmd.lin_vel;
+        planned_trajectory[i].ang_vel = Eigen::Vector3d(0, 0, cmd.ang_z);
+        planned_trajectory[i].lin_vel = Sophus::SO3d::rotZ(yaw) * planned_trajectory[0].lin_vel;
     }
 
-    planned_trajectory[0] = current;
+    planned_trajectory[0] = current_rel;
 }
 
 void GaitScheduler::set_gait(GaitType target_gait)
@@ -86,10 +93,10 @@ void GaitScheduler::set_gait(GaitType target_gait)
     {
         double next_stance_time;
         if (legs[i].phase.stance)
-            legs[i].phase.duration = all_swing_over - legs[i].phase_start_time + stance_time * swing_offsets[gait][i];
+            legs[i].phase.duration = all_swing_over - legs[i].phase_start_time + gait_duration * swing_offsets[gait][i];
         else
             legs[i].future_phases.push({
-                .duration = all_swing_over - (legs[i].phase_start_time + legs[i].phase.duration) + stance_time * swing_offsets[gait][i],
+                .duration = all_swing_over - (legs[i].phase_start_time + legs[i].phase.duration) + gait_duration * swing_offsets[gait][i],
                 .stance = true
             });
     }

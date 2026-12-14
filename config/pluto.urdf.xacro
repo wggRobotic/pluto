@@ -53,7 +53,7 @@
 
     <joint name="${prefix}_hip_joint" type="revolute">
       <origin xyz="${sign_x * 0.12675} ${sign_y * 0.032} 0.0" rpy="0 0 0"/>
-      <parent link="base_link"/>
+      <parent link="chassis"/>
       <child link="${prefix}_hip_link"/>
       <axis xyz="1 0 0"/>
       <limit lower="-1.0" upper="1.0" effort="10" velocity="0.2"/>
@@ -113,17 +113,17 @@
 
   </xacro:macro>
 
-  <xacro:box_link mass="5.0" name="base_link"    size_x="0.216" size_y="0.114" size_z="0.075" xyz="0 0 0" color="yellow"/>
+  <xacro:box_link mass="8.0" name="chassis"    size_x="0.216" size_y="0.114" size_z="0.075" xyz="0 0 0" color="yellow"/>
   <xacro:box_link_no_mass name="connector_front" size_x="0.045" size_y="0.02"  size_z="0.075" xyz="0 0 0" color="yellow"/>
   <xacro:box_link_no_mass name="connector_back"  size_x="0.045" size_y="0.02"  size_z="0.075" xyz="0 0 0" color="yellow"/>
   <xacro:box_link_no_mass name="head"            size_x="0.035" size_y="0.114" size_z="0.075" xyz="0 0 0" color="yellow"/>
   <xacro:box_link_no_mass name="rear"            size_x="0.035" size_y="0.114" size_z="0.075" xyz="0 0 0" color="yellow"/>
 
-  <joint name="imu_joint" type="fixed"> <origin xyz="0 0 0" rpy="0 0 0"/> <parent link="base_link"/> <child link="imu"/> </joint>
+  <joint name="imu_joint" type="fixed"> <origin xyz="0 0 0" rpy="0 0 0"/> <parent link="chassis"/> <child link="imu"/> </joint>
   <link name="imu"/>
 
-  <joint name="connector_front_joint" type="fixed"> <origin xyz=" 0.1305 0 0" rpy="0 0 0"/> <parent link="base_link"/> <child link="connector_front"/> </joint>
-  <joint name="connector_back_joint"  type="fixed"> <origin xyz="-0.1305 0 0" rpy="0 0 0"/> <parent link="base_link"/> <child link="connector_back"/> </joint>
+  <joint name="connector_front_joint" type="fixed"> <origin xyz=" 0.1305 0 0" rpy="0 0 0"/> <parent link="chassis"/> <child link="connector_front"/> </joint>
+  <joint name="connector_back_joint"  type="fixed"> <origin xyz="-0.1305 0 0" rpy="0 0 0"/> <parent link="chassis"/> <child link="connector_back"/> </joint>
   <joint name="head_joint"            type="fixed"> <origin xyz=" 0.04 0 0"   rpy="0 0 0"/> <parent link="connector_front"/> <child link="head"/> </joint>
   <joint name="rear_joint"            type="fixed"> <origin xyz="-0.04 0 0"   rpy="0 0 0"/> <parent link="connector_back"/> <child link="rear"/> </joint>
 

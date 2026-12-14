@@ -32,3 +32,8 @@ struct JointStates {
 
     double time = 0;
 };
+
+struct RobotCommand
+{
+    double lin_x = 0, lin_y = 0, ang_z = 0, roll = 0, pitch = 0, height = 0;
+};

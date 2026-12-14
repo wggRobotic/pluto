@@ -34,12 +34,28 @@ def main():
 
         "foot_link_names" : ["FL_paw_link", "FR_paw_link", "BL_paw_link", "BR_paw_link"],
 
-        "base_foot_offsets" : [0.15, 0.13, 0.17],
+        "base_stance_position" : [0.15, 0.13],
 
         "planned_robot_trajectory.dt": 0.03,
         "planned_robot_trajectory.length": 12,
 
         "initial_cmd_height" : 0.18,
+
+        "cmd_bounds" :
+        {
+            "roll_max"    : 0.4, "pitch_max"      : 0.4,
+            "height_max"  : 0.2,
+            "lin_vel_max" : 0.2, "ang_vel_max"    : 0.4
+        },
+
+        "swing_trajectory_sample_count" : 21,
+
+        "swing" : {
+            "height" : 0.04,
+            "T_0_rel" : 0.2,
+            "T_1_rel" : 0.8,
+            "jerk_rel" : 1.0
+        },
 
         "mpc" : 
         {
@@ -76,13 +92,13 @@ def main():
     
             # control loop simulation
             "imu_frequency" : 100.0,
-            "dt" : 0.0005,
-            "mpc_rate" : 3,
+            "dt" : 0.0001,
+            "mpc_rate" : 10,
 
             "steps.read_to_write" : 10,
             "steps.post_write" : 10,
-            "steps.per_frame" : 4,
-            "steps.per_click" : 10
+            "steps.per_frame" : 50,
+            "steps.per_click" : 20
         }        
     })
 
