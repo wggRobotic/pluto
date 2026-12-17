@@ -3,15 +3,15 @@
 #include "common.hpp"
 #include "robot_config.hpp"
 
-struct leg_mechanics
+struct leg_joint_frame{ Eigen::Vector3d q, q_dot, q_dotdot; };
+
+struct leg_mechanics : public leg_joint_frame
 {
-    Eigen::Vector3d q, q_dot;
-    Eigen::Vector3d p_foot, v_foot;
+    LinearTrajectoryPoint foot;
 
-    Eigen::Matrix3d jacobian;
-    Eigen::Matrix3d jacobian_dot;
+    Eigen::Matrix3d jacobian, jacobian_dot;
 
-    Eigen::Matrix3d m, lambda;
+    Eigen::Matrix3d m;
     Eigen::Vector3d c_qdot, g;
 };
 
@@ -21,15 +21,14 @@ public:
     LegController(std::shared_ptr<ParameterManager>& pm, RobotConfig* robot_cfg) : Logger("leg_controller"), ParameterSpace(pm), cfg(robot_cfg) {}
 
     RobotConfig* cfg;
-    double natural_frequency;
+    double natural_frequency, damping_ratio;
 
     leg_mechanics mechanics[4];
 
     bool create();
 
-    bool calculate_leg_mechanics(uint32_t leg_i, Eigen::Vector3d& q, Eigen::Vector3d& q_dot, const Eigen::Vector3d& gravity);
-
-    Eigen::Vector3d calculate_leg_torques(uint32_t leg_i, bool stance, TrajectoryPoint& leg_ref, Eigen::Vector3d ground_force);
-
-    Eigen::Vector3d calculate_positions(uint32_t leg_i, TrajectoryPoint& leg_ref, TrajectoryPoint& robot_state);
+    void update_mechanics(uint32_t leg_i, const leg_joint_frame& joint_frame, const Eigen::Vector3d& gravity);
+    
+    joint_pd_values calculate_ref_ik_and_joint_pd_values(uint32_t leg_i, LinearTrajectoryPoint& leg_ref);
+    Eigen::Vector3d calculate_cartesian_pd_torques(uint32_t leg_i, bool stance, LinearTrajectoryPoint& leg_ref, Eigen::Vector3d ground_force);
 };

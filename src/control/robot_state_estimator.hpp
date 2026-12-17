@@ -1,7 +1,6 @@
 #pragma once
 
 #include "common.hpp"
-#include "robot_config.hpp"
 #include "leg_controller.hpp"
 
 using Matrix12x12 = Eigen::Matrix<double, 12, 12>;

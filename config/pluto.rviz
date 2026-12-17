@@ -191,10 +191,135 @@ Visualization Manager:
       Enabled: true
       Links:
         All Links Enabled: true
+        BL_hip_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        BL_paw_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        BL_paw_outer_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+        BL_shin_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        BL_thigh_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        BR_hip_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        BR_paw_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        BR_paw_outer_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+        BR_shin_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        BR_thigh_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
         Expand Joint Details: false
         Expand Link Details: false
         Expand Tree: false
+        FL_hip_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        FL_paw_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        FL_paw_outer_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+        FL_shin_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        FL_thigh_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        FR_hip_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        FR_paw_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        FR_paw_outer_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+        FR_shin_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        FR_thigh_link:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
         Link Tree Style: Links in Alphabetic Order
+        chassis:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        connector_back:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        connector_front:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        head:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
+        imu:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+        rear:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+          Value: true
       Mass Properties:
         Inertia: false
         Mass: false
@@ -361,25 +486,25 @@ Visualization Manager:
   Views:
     Current:
       Class: rviz_default_plugins/Orbit
-      Distance: 4.156610012054443
+      Distance: 0.8275848031044006
       Enable Stereo Rendering:
         Stereo Eye Separation: 0.05999999865889549
         Stereo Focal Distance: 1
         Swap Stereo Eyes: false
         Value: false
       Focal Point:
-        X: 1.0939958095550537
-        Y: -0.033674485981464386
-        Z: 0.18360191583633423
+        X: 0.08229333162307739
+        Y: -0.04436653107404709
+        Z: 0.09718874096870422
       Focal Shape Fixed Size: true
       Focal Shape Size: 0.05000000074505806
       Invert Z Axis: false
       Name: Current View
       Near Clip Distance: 0.009999999776482582
-      Pitch: 0.2658677399158478
+      Pitch: 0.2347966730594635
       Target Frame: <Fixed Frame>
       Value: Orbit (rviz)
-      Yaw: 1.2760716676712036
+      Yaw: 0.9461051821708679
     Saved: ~
 Window Geometry:
   Displays:

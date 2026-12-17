@@ -9,6 +9,8 @@ struct TrajectoryPoint
     Eigen::Vector3d ang_vel{0,0,0}, ang_acc{0,0,0};
 };
 
+struct LinearTrajectoryPoint { Eigen::Vector3d pos, vel, acc; };
+
 enum GaitType
 {
     STAND = 0,
@@ -31,6 +33,12 @@ struct JointStates {
     } legs[4]; 
 
     double time = 0;
+};
+
+struct joint_pd_values
+{
+    Eigen::Vector3d q_target, q_dot_target, ff_torque;
+    Eigen::Matrix3d kp, kd;
 };
 
 struct RobotCommand

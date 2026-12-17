@@ -23,8 +23,11 @@ public:
             Sophus::SE3d com;
             Eigen::Matrix3d inertia;
 
-            double joint_min, joint_max;
-            std::string joint_name;
+            struct
+            {
+                std::string name;
+                double pos_min, pos_max, vel_max, acc_max, dec_max, jerk_max, torque_max;
+            } joint;
         } segments[3];
     } legs[4];
 

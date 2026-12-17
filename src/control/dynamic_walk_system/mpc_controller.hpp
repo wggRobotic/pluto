@@ -1,7 +1,7 @@
 #pragma once
 
 #include "common.hpp"
-#include "robot_config.hpp"
+#include "../robot_config.hpp"
 
 #include <qpOASES.hpp>
 

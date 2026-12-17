@@ -1,24 +1,27 @@
 #include "leg_controller.hpp"
 
-bool LegController::calculate_leg_mechanics(uint32_t leg_i, Eigen::Vector3d& q, Eigen::Vector3d& q_dot, const Eigen::Vector3d& gravity)
+void LegController::update_mechanics(uint32_t leg_i, const leg_joint_frame& joint_frame, const Eigen::Vector3d& gravity)
 {
-    mechanics[leg_i].q = q; mechanics[leg_i].q_dot = q_dot;
-
     auto& leg = cfg->legs[leg_i];
+    auto& mec  = mechanics[leg_i];
 
+    mec.q        = joint_frame.q;
+    mec.q_dot    = joint_frame.q_dot;
+    mec.q_dotdot = joint_frame.q_dotdot;
+    
     Sophus::SO3d R[3];
     Eigen::Vector3d p[4] = { Eigen::Vector3d::Zero()};
 
-    R[0] = Sophus::SO3d::rotX(q[0]);
+    R[0] = Sophus::SO3d::rotX(mec.q[0]);
     p[1] = p[0] + R[0] * Eigen::Vector3d(0, (leg_i%2 ? -1.0 : 1.0) * leg.segments[0].length, 0);
 
-    R[1] = R[0] * Sophus::SO3d::rotY(q[1]);
+    R[1] = R[0] * Sophus::SO3d::rotY(mec.q[1]);
     p[2] = p[1] + R[1] * Eigen::Vector3d(0, 0, -leg.segments[1].length);
 
-    R[2] = R[1] * Sophus::SO3d::rotY(q[2]);
+    R[2] = R[1] * Sophus::SO3d::rotY(mec.q[2]);
     p[3] = p[2] + R[2] * Eigen::Vector3d(0, 0, -leg.segments[2].length);
 
-    mechanics[leg_i].p_foot = p[3] + leg.origin_pos;
+    mec.foot.pos = p[3] + leg.origin_pos;
 
     Eigen::Vector3d w[3] = {
         Eigen::Vector3d::UnitX(),
@@ -26,17 +29,17 @@ bool LegController::calculate_leg_mechanics(uint32_t leg_i, Eigen::Vector3d& q, 
         R[1] * Eigen::Vector3d::UnitY()
     };
 
-    mechanics[leg_i].jacobian.col(0) = w[0].cross(p[3] - p[0]);
-    mechanics[leg_i].jacobian.col(1) = w[1].cross(p[3] - p[1]);
-    mechanics[leg_i].jacobian.col(2) = w[2].cross(p[3] - p[2]);
+    mec.jacobian.col(0) = w[0].cross(p[3] - p[0]);
+    mec.jacobian.col(1) = w[1].cross(p[3] - p[1]);
+    mec.jacobian.col(2) = w[2].cross(p[3] - p[2]);
 
-    mechanics[leg_i].v_foot = mechanics[leg_i].jacobian * q_dot;
+    mec.foot.vel = mec.jacobian * mec.q_dot;
 
     Eigen::Vector3d omega[3];
 
-    omega[0] = w[0] * q_dot[0];
-    omega[1] = omega[0] + w[1] * q_dot[1];
-    omega[2] = omega[1] + w[2] * q_dot[2];
+    omega[0] =            w[0] * mec.q_dot[0];
+    omega[1] = omega[0] + w[1] * mec.q_dot[1];
+    omega[2] = omega[1] + w[2] * mec.q_dot[2];
 
     Eigen::Vector3d w_dot[3];
 
@@ -48,19 +51,21 @@ bool LegController::calculate_leg_mechanics(uint32_t leg_i, Eigen::Vector3d& q, 
 
     for (uint32_t i = 0; i < 3; i++) p_dot[i+1] = p_dot[i] + omega[i].cross(p[i+1] - p[i]);
 
-    for (uint32_t i = 0; i < 3; i++) mechanics[leg_i].jacobian_dot.col(i) = w_dot[i].cross(p[3] - p[i]) + w[i].cross(p_dot[3] - p_dot[i]);
+    for (uint32_t i = 0; i < 3; i++) mec.jacobian_dot.col(i) = w_dot[i].cross(p[3] - p[i]) + w[i].cross(p_dot[3] - p_dot[i]);
+
+    mec.foot.acc = mec.jacobian_dot * mec.q_dot + mec.jacobian * mec.q_dotdot;
 
     Eigen::Vector3d alpha[3] = {Eigen::Vector3d::Zero()};
 
-    alpha[1] = alpha[0] + w_dot[1] * q_dot[1];
-    alpha[2] = alpha[1] + w_dot[2] * q_dot[2];
+    alpha[1] = alpha[0] + w_dot[1] * mec.q_dot[1];
+    alpha[2] = alpha[1] + w_dot[2] * mec.q_dot[2];
 
     Eigen::Vector3d a_link[4] = {Eigen::Vector3d::Zero()};
 
     for (uint32_t k = 0; k < 3; k++)
         a_link[k+1] = a_link[k] + alpha[k].cross(p[k+1] - p[k]) + omega[k].cross(omega[k].cross(p[k+1] - p[k]));
     
-    mechanics[leg_i].m.setZero(); mechanics[leg_i].g.setZero(); mechanics[leg_i].c_qdot.setZero();
+    mec.m.setZero(); mec.g.setZero(); mec.c_qdot.setZero();
 
     for (uint32_t k = 0; k < 3; k++)
     {
@@ -75,83 +80,135 @@ bool LegController::calculate_leg_mechanics(uint32_t leg_i, Eigen::Vector3d& q, 
         for (uint32_t i = 0; i <= k; i++) Jv_com.col(i) = w[i].cross((p[k] + r_com) - p[i]);
         for (uint32_t i = 0; i <= k; i++) Jw_com.col(i) = w[i];
 
-        mechanics[leg_i].m += leg.segments[k].mass * (Jv_com.transpose() * Jv_com) + Jw_com.transpose() * (I_base_k * Jw_com);
+        mec.m += leg.segments[k].mass * (Jv_com.transpose() * Jv_com) + Jw_com.transpose() * (I_base_k * Jw_com);
 
-        mechanics[leg_i].g -= Jv_com.transpose() * (leg.segments[k].mass * gravity);
+        mec.g -= Jv_com.transpose() * (leg.segments[k].mass * gravity);
 
         Eigen::Vector3d angular_inertia = I_base_k * alpha[k] + omega[k].cross(I_base_k * omega[k]);
 
         Eigen::Vector3d a_com_k = a_link[k] + alpha[k].cross(r_com) + omega[k].cross(omega[k].cross(r_com));
 
-        mechanics[leg_i].c_qdot += Jv_com.transpose() * (leg.segments[k].mass * a_com_k) + Jw_com.transpose() * angular_inertia;
+        mec.c_qdot += Jv_com.transpose() * (leg.segments[k].mass * a_com_k) + Jw_com.transpose() * angular_inertia;
     }
 
-    mechanics[leg_i].m = 0.5 * (mechanics[leg_i].m + mechanics[leg_i].m.transpose());
-
-    Eigen::LDLT<Eigen::Matrix3d> mass_solver(mechanics[leg_i].m);
-    if (mass_solver.info() != Eigen::Success || !mass_solver.isPositive())
-        LOG_RETURN_FALSE("ERROR: mass_solver init failed for leg %d", leg_i);
-
-    Eigen::LDLT<Eigen::Matrix3d> lambda_solver(mechanics[leg_i].jacobian *  mass_solver.solve(mechanics[leg_i].jacobian.transpose()));
-    if (lambda_solver.info() != Eigen::Success || !lambda_solver.isPositive())
-        LOG_RETURN_FALSE("ERROR: lambda_solver init failed for leg %d", leg_i);
-
-    mechanics[leg_i].lambda = lambda_solver.solve(Eigen::Matrix3d::Identity());
-    return true;
+    mec.m = 0.5 * (mec.m + mec.m.transpose());
 }
 
-Eigen::Vector3d LegController::calculate_leg_torques(uint32_t leg_i, bool stance, TrajectoryPoint& leg_ref, Eigen::Vector3d ground_force)
-{
-    Eigen::Vector3d torques;
-    auto& leg = cfg->legs[leg_i];
-
-    if (!stance) {
-        Eigen::Matrix3d Kp = natural_frequency * natural_frequency * mechanics[leg_i].lambda.diagonal().asDiagonal();
-        Eigen::Matrix3d Kd =               2.0 * natural_frequency * mechanics[leg_i].lambda.diagonal().asDiagonal();
-
-        Eigen::Vector3d pos_error = leg_ref.pose.translation() - mechanics[leg_i].p_foot;
-        Eigen::Vector3d vel_error = leg_ref.lin_vel            - mechanics[leg_i].v_foot;
-        Eigen::Vector3d acc_error = leg_ref.lin_acc            - mechanics[leg_i].jacobian_dot * mechanics[leg_i].q_dot;
-
-        ground_force = Kp*pos_error + Kd*vel_error + mechanics[leg_i].lambda*acc_error;
-    }
-    
-    return mechanics[leg_i].jacobian.transpose() * ground_force + mechanics[leg_i].c_qdot + mechanics[leg_i].g;
-}
-
-bool LegController::create()
-{
-    natural_frequency = parameter("swing.natural_frequency").asDouble().get(180.0);
-
-    return true;
-}
-
-double law_of_cosines(double l1, double l2, double b)
+double law_of_cosines_clamped(double l1, double l2, double b)
 {
     return acos(std::clamp((l1*l1 + l2*l2 - b*b)/(2*l1*l2), -1.0, 1.0));
 };
 
-Eigen::Vector3d LegController::calculate_positions(uint32_t leg_i, TrajectoryPoint& leg_ref, TrajectoryPoint& robot_state)
+joint_pd_values LegController::calculate_ref_ik_and_joint_pd_values(uint32_t leg_i, LinearTrajectoryPoint& leg_ref)
 {
-    Eigen::Vector3d angles;
-
     auto& leg = cfg->legs[leg_i];
-    Eigen::Vector3d target = leg_ref.pose.translation() - leg.origin_pos;
-    
+    auto& mec  = mechanics[leg_i];
+
+    Eigen::Vector3d target = leg_ref.pos - leg.origin_pos;
     if (leg_i%2) target.y() *= -1;
 
     double shoulder_to_foot = std::sqrt(std::max(0.0, target.z() * target.z() + target.y() * target.y() - leg.segments[0].length * leg.segments[0].length));
-
-    angles[0] = std::atan2(target.y(), -target.z()) + std::atan2(shoulder_to_foot, leg.segments[0].length) - M_PI_2;
-
     double plane_distance = std::sqrt(target.x() * target.x() + shoulder_to_foot * shoulder_to_foot);
 
-    angles[1] = law_of_cosines(leg.segments[1].length, plane_distance, leg.segments[2].length) - std::atan2(target.x(), shoulder_to_foot);
-    angles[2] = law_of_cosines(leg.segments[1].length, leg.segments[2].length, plane_distance) - M_PI;
+    Eigen::Vector3d q(
+        (leg_i%2 ? -1.0 : 1.0) * (std::atan2(target.y(), -target.z()) + std::atan2(shoulder_to_foot, leg.segments[0].length) - M_PI_2),
+        law_of_cosines_clamped(leg.segments[1].length, plane_distance, leg.segments[2].length) - std::atan2(target.x(), shoulder_to_foot),
+        law_of_cosines_clamped(leg.segments[1].length, leg.segments[2].length, plane_distance) - M_PI
+    );
 
-    if (leg_i%2) angles[0] *= -1;
+    for (uint32_t i = 0; i < 3; i++) q[i] = std::clamp(q[i], leg.segments[i].joint.pos_min, leg.segments[i].joint.pos_max);
 
-    for (uint32_t i = 0; i < 3; i++) angles[i] = std::clamp(angles[i], leg.segments[i].joint_min, leg.segments[i].joint_max);
+    Sophus::SO3d R[3];
+    Eigen::Vector3d p[4] = { Eigen::Vector3d::Zero()};
 
-    return angles;
+    R[0] = Sophus::SO3d::rotX(q[0]);
+    p[1] = p[0] + R[0] * Eigen::Vector3d(0, (leg_i%2 ? -1.0 : 1.0) * leg.segments[0].length, 0);
+
+    R[1] = R[0] * Sophus::SO3d::rotY(q[1]);
+    p[2] = p[1] + R[1] * Eigen::Vector3d(0, 0, -leg.segments[1].length);
+
+    R[2] = R[1] * Sophus::SO3d::rotY(q[2]);
+    p[3] = p[2] + R[2] * Eigen::Vector3d(0, 0, -leg.segments[2].length);
+
+    Eigen::Vector3d w[3] = {
+        Eigen::Vector3d::UnitX(),
+        R[0] * Eigen::Vector3d::UnitY(),
+        R[1] * Eigen::Vector3d::UnitY()
+    };
+
+    Eigen::Matrix3d jacobian;
+    jacobian.col(0) = w[0].cross(p[3] - p[0]);
+    jacobian.col(1) = w[1].cross(p[3] - p[1]);
+    jacobian.col(2) = w[2].cross(p[3] - p[2]);
+
+    Eigen::Vector3d q_dot = jacobian.inverse() * leg_ref.vel;
+    
+    for (uint32_t i = 0; i < 3; i++) q_dot[i] = std::clamp(q_dot[i], -leg.segments[i].joint.vel_max, leg.segments[i].joint.vel_max);
+    
+    Eigen::Vector3d omega[3];
+    omega[0] =            w[0] * q_dot[0];
+    omega[1] = omega[0] + w[1] * q_dot[1];
+    omega[2] = omega[1] + w[2] * q_dot[2];
+
+    Eigen::Vector3d w_dot[3];
+    w_dot[0] = Eigen::Vector3d::Zero();
+    w_dot[1] = omega[0].cross(w[1]);
+    w_dot[2] = omega[1].cross(w[2]);
+
+    Eigen::Vector3d p_dot[4] = {Eigen::Vector3d::Zero()};
+    p_dot[1] = p_dot[0] + omega[0].cross(p[1]-p[0]);
+    p_dot[2] = p_dot[1] + omega[1].cross(p[2]-p[1]);
+    p_dot[3] = p_dot[2] + omega[2].cross(p[3]-p[2]);
+
+    Eigen::Matrix3d jacobian_dot;
+    jacobian_dot.col(0) = w_dot[0].cross(p[3]-p[0]) + w[0].cross(p_dot[3]-p_dot[0]);
+    jacobian_dot.col(1) = w_dot[1].cross(p[3]-p[1]) + w[1].cross(p_dot[3]-p_dot[1]);
+    jacobian_dot.col(2) = w_dot[2].cross(p[3]-p[2]) + w[2].cross(p_dot[3]-p_dot[2]);
+
+    Eigen::Vector3d q_dotdot = jacobian.inverse() * (leg_ref.acc - jacobian_dot*q_dot);
+
+    for (uint32_t i = 0; i < 3; i++)
+    {
+        if ((q_dot[i] > 0 && q_dotdot[i] > 0) || (q_dot[i] < 0 && q_dotdot[i] < 0))
+            q_dotdot[i] = std::clamp(q_dotdot[i], -leg.segments[i].joint.acc_max, leg.segments[i].joint.acc_max);
+        else 
+            q_dotdot[i] = std::clamp(q_dotdot[i], -leg.segments[i].joint.dec_max, leg.segments[i].joint.dec_max);
+    }
+
+    joint_pd_values values;
+    values.q_target = q;
+    values.q_dot_target = q_dot;
+    values.kp = mec.m * (natural_frequency * natural_frequency);
+    values.kd = mec.m * (2.0 * natural_frequency * damping_ratio);
+    values.ff_torque = mec.m * q_dotdot + mec.c_qdot + mec.q;
+
+    return values;
+}
+
+Eigen::Vector3d LegController::calculate_cartesian_pd_torques(uint32_t leg_i, bool stance, LinearTrajectoryPoint& leg_ref, Eigen::Vector3d ground_force)
+{
+    auto& leg = cfg->legs[leg_i];
+    auto& mec  = mechanics[leg_i];
+
+    Eigen::Matrix3d lambda = (mec.jacobian * mec.m.inverse() * mec.jacobian.transpose()).inverse();
+
+    if (!stance) {
+        Eigen::Matrix3d Kp =   (natural_frequency * natural_frequency) * lambda;
+        Eigen::Matrix3d Kd = (2.0 * damping_ratio * natural_frequency) * lambda;
+
+        ground_force = Kp*(leg_ref.pos - mec.foot.pos) + Kd*(leg_ref.vel - mec.foot.vel) + lambda*(leg_ref.acc - mec.foot.acc);
+    }
+    Eigen::Vector3d torque = mec.jacobian.transpose() * ground_force + mec.c_qdot + mec.g;
+    
+    for (uint32_t i = 0; i < 3; i++) torque[i] = std::clamp(torque[i], -leg.segments[i].joint.torque_max, leg.segments[i].joint.torque_max);
+
+    return torque;
+}
+
+bool LegController::create()
+{
+    natural_frequency = parameter("pd.natural_frequency").asDouble().get(180.0);
+    damping_ratio = parameter("pd.damping_ratio").asDouble().get(1.0);
+
+    return true;
 }

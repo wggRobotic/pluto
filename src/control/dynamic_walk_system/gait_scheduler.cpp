@@ -8,9 +8,10 @@ void GaitScheduler::create()
     for (auto& leg : legs)
     {
         while (!leg.future_phases.empty()) leg.future_phases.pop();
-        leg.phase.duration = 1.0;
+        leg.phase.duration = 100000.0;
         leg.phase.stance = true;
         leg.phase_start_time = 0;
+        leg.phase_switch = false;
     }
 }
 
@@ -35,7 +36,9 @@ void GaitScheduler::frame(double time)
 
     for (auto& leg : legs)
     {
-        while (time - leg.phase_start_time > leg.phase.duration)
+        bool phase_start = leg.phase.stance;
+
+        while (time - leg.phase_start_time >= leg.phase.duration)
         {
             leg.phase_start_time += leg.phase.duration;
 
@@ -48,6 +51,8 @@ void GaitScheduler::frame(double time)
                 leg.future_phases.push({.duration = stance_time, .stance = true});
             }
         }
+
+        leg.phase_switch = (phase_start != leg.phase.stance);
     }
 }
 
@@ -55,7 +60,7 @@ void GaitScheduler::plan_robot_trajectory(uint32_t length, double dt, RobotComma
 {
     planned_trajectory.resize(length+1);
 
-    planned_trajectory[0].pose.translation().y() = cmd.height;
+    planned_trajectory[0].pose.translation() = Eigen::Vector3d(0, 0, cmd.height);
     planned_trajectory[0].lin_vel = Eigen::Vector3d(cmd.lin_x, cmd.lin_y, 0);
     
     for (uint32_t i = 1; i <= length; i++)

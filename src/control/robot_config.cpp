@@ -59,10 +59,16 @@ bool RobotConfig::load_from_urdf(const std::string& urdf)
             joints[i] = joint->second;
 
             auto& seg = legs[leg_i].segments[i];
-            seg.joint_name = joint_names.value()[3*leg_i+i];
+            seg.joint.name = joint_names.value()[3*leg_i+i];
 
-            if (!joints[i]->limits) LOG_RETURN_FALSE("ERROR: Joint %s does not have limits", seg.joint_name.c_str());
-            seg.joint_min = joints[i]->limits->lower; seg.joint_max = joints[i]->limits->upper;
+            if (!joints[i]->limits) LOG_RETURN_FALSE("ERROR: Joint %s does not have limits", seg.joint.name.c_str());
+            seg.joint.pos_min = joints[i]->limits->lower;
+            seg.joint.pos_max = joints[i]->limits->upper;
+            seg.joint.vel_max = std::abs(joints[i]->limits->velocity);
+            seg.joint.acc_max = std::abs(joints[i]->limits->acceleration);
+            seg.joint.dec_max = std::abs(joints[i]->limits->deceleration);
+            seg.joint.jerk_max = std::abs(joints[i]->limits->jerk);
+            seg.joint.torque_max = std::abs(joints[i]->limits->effort);
 
             auto inertial = model->links_.find(joints[i]->child_link_name)->second->inertial;
             if (!inertial) LOG_RETURN_FALSE("ERROR: Link %s does not have inertial values", joints[i]->child_link_name.c_str());

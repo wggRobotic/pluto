@@ -3,6 +3,7 @@
 #include <rclcpp/rclcpp.hpp>
 #include <std_msgs/msg/string.hpp>
 #include <std_msgs/msg/float64.hpp>
+#include <std_msgs/msg/float64_multi_array.hpp>
 #include <sensor_msgs/msg/joint_state.hpp>
 #include <geometry_msgs/msg/twist_stamped.hpp>
 #include <geometry_msgs/msg/pose_stamped.hpp>
@@ -61,9 +62,15 @@ public:
         }
         
         mpc_ground_forces_pub      = node->create_publisher<geometry_msgs::msg::PoseArray>("debug/mpc_ground_forces", 1);
-        target_joint_torques_pub   = node->create_publisher<geometry_msgs::msg::PoseArray>("debug/target_joint_torques", 1);
-        target_joint_positions_pub = node->create_publisher<geometry_msgs::msg::PoseArray>("debug/target_joint_positions", 1);
-        mpc_ground_forces_msg.poses.resize(4); target_joint_torques_msg.poses.resize(4); target_joint_positions_msg.poses.resize(4);
+        mpc_ground_forces_msg.poses.resize(4);
+
+        pdff.pos_pub       = node->create_publisher<std_msgs::msg::Float64MultiArray>("debug/joint_control/positions", 1);
+        pdff.vel_pub       = node->create_publisher<std_msgs::msg::Float64MultiArray>("debug/joint_control/velocities", 1);
+        pdff.ff_torque_pub = node->create_publisher<std_msgs::msg::Float64MultiArray>("debug/joint_control/feed_forward_torques", 1);
+        pdff.kp_pub        = node->create_publisher<std_msgs::msg::Float64MultiArray>("debug/joint_control/Kp_values", 1);
+        pdff.kd_pub        = node->create_publisher<std_msgs::msg::Float64MultiArray>("debug/joint_control/Kd_values", 1);
+
+        pdff.pos_msg.data.resize(12); pdff.vel_msg.data.resize(12); pdff.ff_torque_msg.data.resize(12); pdff.kp_msg.data.resize(12); pdff.kd_msg.data.resize(12);
 
         joint_state_pub = node->create_publisher<sensor_msgs::msg::JointState>("joint_states", 1);
 
@@ -98,8 +105,14 @@ public:
     rclcpp::Publisher<trajectory_msgs::msg::MultiDOFJointTrajectory>::SharedPtr target_trajectories_pub, current_trajectories_pub;
     trajectory_msgs::msg::MultiDOFJointTrajectory target_trajectories_msg, current_trajectories_msg;
 
-    rclcpp::Publisher<geometry_msgs::msg::PoseArray>::SharedPtr mpc_ground_forces_pub, target_joint_torques_pub, target_joint_positions_pub;
-    geometry_msgs::msg::PoseArray mpc_ground_forces_msg, target_joint_torques_msg, target_joint_positions_msg;
+    rclcpp::Publisher<geometry_msgs::msg::PoseArray>::SharedPtr mpc_ground_forces_pub;
+    geometry_msgs::msg::PoseArray mpc_ground_forces_msg;
+
+    struct
+    {
+        rclcpp::Publisher<std_msgs::msg::Float64MultiArray>::SharedPtr pos_pub, vel_pub, ff_torque_pub, kp_pub, kd_pub; 
+        std_msgs::msg::Float64MultiArray pos_msg, vel_msg, ff_torque_msg, kp_msg, kd_msg;
+    } pdff;
 
     rclcpp::Publisher<sensor_msgs::msg::JointState>::SharedPtr joint_state_pub;
     sensor_msgs::msg::JointState joint_state_msg;
@@ -146,63 +159,64 @@ public:
         return cmd;
     }
 
-    static inline void trajectory_point_to_ros(TrajectoryPoint& point, trajectory_msgs::msg::MultiDOFJointTrajectoryPoint& ros)
+    static inline void linear_trajectory_point_to_ros(LinearTrajectoryPoint& point, trajectory_msgs::msg::MultiDOFJointTrajectoryPoint& ros)
     {
-        ros.transforms[0].translation.x = point.pose.translation().x();
-        ros.transforms[0].translation.y = point.pose.translation().y();
-        ros.transforms[0].translation.z = point.pose.translation().z();
+        ros.transforms[0].translation.x = point.pos.x();
+        ros.transforms[0].translation.y = point.pos.y();
+        ros.transforms[0].translation.z = point.pos.z();
 
-        ros.velocities[0].linear.x = point.lin_vel.x();
-        ros.velocities[0].linear.y = point.lin_vel.y();
-        ros.velocities[0].linear.z = point.lin_vel.z();
+        ros.velocities[0].linear.x = point.vel.x();
+        ros.velocities[0].linear.y = point.vel.y();
+        ros.velocities[0].linear.z = point.vel.z();
 
-        ros.accelerations[0].linear.x = point.lin_acc.x();
-        ros.accelerations[0].linear.y = point.lin_acc.y();
-        ros.accelerations[0].linear.z = point.lin_acc.z();
+        ros.accelerations[0].linear.x = point.acc.x();
+        ros.accelerations[0].linear.y = point.acc.y();
+        ros.accelerations[0].linear.z = point.acc.z();
     }
     
-    virtual void pub_trajectories(std::array<TrajectoryPoint, 4>& targets, std::array<TrajectoryPoint, 4>& currents, double time) override
+    virtual void pub_trajectories(std::array<LinearTrajectoryPoint, 4>& targets, std::array<LinearTrajectoryPoint, 4>& currents, double time) override
     {
         target_trajectories_msg.header.stamp = current_trajectories_msg.header.stamp = rclcpp::Time((int64_t)(time * 1e9), RCL_SYSTEM_TIME);
 
         for (uint32_t i = 0; i < 4; i++)
         {
-            trajectory_point_to_ros(targets[i], target_trajectories_msg.points[i]);
-            trajectory_point_to_ros(currents[i], current_trajectories_msg.points[i]);
+            linear_trajectory_point_to_ros(targets[i], target_trajectories_msg.points[i]);
+            linear_trajectory_point_to_ros(currents[i], current_trajectories_msg.points[i]);
         }
 
         target_trajectories_pub->publish(target_trajectories_msg);
         current_trajectories_pub->publish(current_trajectories_msg);
     }
 
-    static inline void foot_values_to_ros(std::array<Eigen::Vector3d, 4>& values, geometry_msgs::msg::PoseArray& ros, double time)
+    virtual void pub_mpc_ground_forces(std::array<Eigen::Vector3d, 4>& forces, double time) override
     {
-        ros.header.stamp = rclcpp::Time((int64_t)(time * 1e9), RCL_SYSTEM_TIME);
+        mpc_ground_forces_msg.header.stamp = rclcpp::Time((int64_t)(time * 1e9), RCL_SYSTEM_TIME);
 
         for (uint32_t i = 0; i < 4; i++)
         {
-            ros.poses[i].position.x = values[i].x();
-            ros.poses[i].position.y = values[i].y();
-            ros.poses[i].position.z = values[i].z();
+            mpc_ground_forces_msg.poses[i].position.x = forces[i].x();
+            mpc_ground_forces_msg.poses[i].position.y = forces[i].y();
+            mpc_ground_forces_msg.poses[i].position.z = forces[i].z();
         }
-    }
-
-    virtual void pub_mpc_ground_forces(std::array<Eigen::Vector3d, 4>& forces, double time) override
-    {
-        foot_values_to_ros(forces, mpc_ground_forces_msg, time);
         mpc_ground_forces_pub->publish(mpc_ground_forces_msg);
     }
 
-    virtual void pub_target_joint_torques(std::array<Eigen::Vector3d, 4>& torques, double time) override
+    virtual void pub_pd_values(std::array<joint_pd_values, 4>& pd_values, double time) override
     {
-        foot_values_to_ros(torques, target_joint_torques_msg, time);
-        target_joint_torques_pub->publish(target_joint_torques_msg);
-    }
-
-    virtual void pub_target_joint_positions(std::array<Eigen::Vector3d, 4>& positions, double time) override
-    {
-        foot_values_to_ros(positions, target_joint_positions_msg, time);
-        target_joint_positions_pub->publish(target_joint_positions_msg);
+        for (uint32_t l = 0; l < 4; l++) for (uint32_t j = 0; j < 3; j++)
+        {
+            pdff.pos_msg.data       [3*l+j] = pd_values[l].q_target[j];
+            pdff.vel_msg.data       [3*l+j] = pd_values[l].q_dot_target[j];
+            pdff.ff_torque_msg.data [3*l+j] = pd_values[l].ff_torque[j];
+            pdff.kp_msg.data        [3*l+j] = pd_values[l].kd(j ,j);
+            pdff.kd_msg.data        [3*l+j] = pd_values[l].kd(j, j);
+        }
+        
+        pdff.pos_pub->publish(pdff.pos_msg);
+        pdff.vel_pub->publish(pdff.vel_msg);
+        pdff.ff_torque_pub->publish(pdff.ff_torque_msg);
+        pdff.kp_pub->publish(pdff.kp_msg);
+        pdff.kd_pub->publish(pdff.kd_msg);
     }
 
     bool js_pub_init = false;
@@ -215,7 +229,7 @@ public:
             joint_state_msg.velocity.resize(12);
             joint_state_msg.effort.resize(12);
             joint_state_msg.name.resize(12);
-            for (uint32_t i = 0; i < 12; i++) joint_state_msg.name[i] = cfg.legs[i/3].segments[i%3].joint_name;
+            for (uint32_t i = 0; i < 12; i++) joint_state_msg.name[i] = cfg.legs[i/3].segments[i%3].joint.name;
 
             joint_state_msg.header.frame_id = cfg.body.root_link_name;
 

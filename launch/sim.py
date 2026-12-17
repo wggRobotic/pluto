@@ -1,22 +1,19 @@
 from pathlib import Path
+import argparse
 import sys, os, shutil
 
-build_type = "debug" if "-debug" in sys.argv else "release"
-ctrl_type = "torque" if "-mpc" in sys.argv else "position"
+parser = argparse.ArgumentParser()
+parser.add_argument("-debug", action="store_true")
+parser.add_argument("-mpc", action="store_true")
+parser.add_argument("-p", action="store_true")
+parser.add_argument("-s", type=float, default=1.0)
+args = parser.parse_args()
     
-sys.path.append(str(Path(__file__).resolve().parent.parent / "build" / build_type))
+sys.path.append(str(Path(__file__).resolve().parent.parent / "build" / ("debug" if args.debug else "release")))
 
 import pluto
 
 def main():
-
-    MUJOCO_PATH = "config/pluto.mjcf.xml"
-
-    with open(MUJOCO_PATH, "r") as f_src:
-        os.makedirs("build/config", exist_ok=True)
-        with open("build/"+MUJOCO_PATH, "w") as f_dst:
-            f_dst.write(f_src.read().replace("</mujoco>", "  <include file=\""+ctrl_type+"_actuators.mjcf.xml\"/>\n</mujoco>"))
-            shutil.copy("config/"+ctrl_type+"_actuators.mjcf.xml", "build/config/"+ctrl_type+"_actuators.mjcf.xml")
 
     initial_leg_state = [0.2, 0.5, -1.0]
 
@@ -34,7 +31,7 @@ def main():
 
         "foot_link_names" : ["FL_paw_link", "FR_paw_link", "BL_paw_link", "BR_paw_link"],
 
-        "base_stance_position" : [0.15, 0.13],
+        "base_stance_position" : [0.15, 0.11],
 
         "planned_robot_trajectory.dt": 0.03,
         "planned_robot_trajectory.length": 12,
@@ -48,6 +45,9 @@ def main():
             "lin_vel_max" : 0.2, "ang_vel_max"    : 0.4
         },
 
+        "pd.natural_frequency" : 180.0,
+        "pd.damping_ratio" : 1.0,
+
         "swing_trajectory_sample_count" : 21,
 
         "swing" : {
@@ -56,6 +56,8 @@ def main():
             "T_1_rel" : 0.8,
             "jerk_rel" : 1.0
         },
+
+        "stance_amplitude" : 0.001,
 
         "mpc" : 
         {
@@ -76,14 +78,9 @@ def main():
 
         "sim" : 
         {
-            "start_paused" : True if "-p" in sys.argv else False,
-            "model_path" : "build/"+MUJOCO_PATH,
-            "actuators" : [
-                "FL_hip_motor", "FL_shoulder_motor", "FL_knee_motor",
-                "FR_hip_motor", "FR_shoulder_motor", "FR_knee_motor",
-                "BL_hip_motor", "BL_shoulder_motor", "BL_knee_motor",
-                "BR_hip_motor", "BR_shoulder_motor", "BR_knee_motor",
-            ],
+            "start_speed" : args.s,
+            "start_paused" : args.p,
+            "model_path" : "config/pluto.mjcf.xml",
     
             "initial_positions": [
                 (-1.0 if leg_i % 2 and joint_i == 0 else 1.0) * initial_leg_state[joint_i]
@@ -93,7 +90,7 @@ def main():
             # control loop simulation
             "imu_frequency" : 100.0,
             "dt" : 0.0001,
-            "mpc_rate" : 10,
+            "mpc_rate" : 2,
 
             "steps.read_to_write" : 10,
             "steps.post_write" : 10,

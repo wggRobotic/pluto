@@ -1,4 +1,4 @@
-#include "control/basic_walk_system.hpp"
+#include "control/dynamic_walk_system/dynamic_walk_system.hpp"
 
 #include <mujoco/mujoco.h>
 #include <simulate/glfw_adapter.h>
@@ -31,6 +31,8 @@ public:
         int acc_addr, gyro_addr, quat_addr;
     } imu;
 
+    std::array<joint_pd_values, 4> joint_pd_stored_values;
+
     struct
     {
         std::string name;
@@ -38,7 +40,7 @@ public:
         double initial_pos;
     } actuators[12];
 
-    std::shared_ptr<BasicWalkSystem> system; bool system_created = false; 
+    std::shared_ptr<DynamicWalkSystem> system; bool system_created = false; 
     std::shared_ptr<Communicator> com;
 
     double imu_dt, imu_timer, dt;
@@ -76,9 +78,7 @@ public:
             system->update_imu(imu_data);
             if (mpc_rate_counter % mpc_rate == 1) system->copy_from_mpc();
             
-            auto torques = system->step(js);
-
-            for (uint32_t i = 0; i < 12; i++) d->ctrl[actuators[i].ctrl_adr] = torques[i/3][i%3];
+            joint_pd_stored_values = system->step(js);
 
             if (mpc_rate_counter % mpc_rate == 0)
             {
@@ -90,7 +90,20 @@ public:
         }
 
         step_counter++;
+
+        for (uint32_t l = 0; l < 4; l++) { auto& pd = joint_pd_stored_values[l];
+            for (uint32_t j = 0; j < 3; j++) {
+            
+                d->ctrl[actuators[l*3+j].ctrl_adr] =
+                    pd.kp(j, j) * (pd.q_target[j] - d->qpos[m->jnt_qposadr[actuators[l*3+j].jid]]) +
+                    pd.kd(j, j) * (pd.q_dot_target[j] - d->qvel[m->jnt_dofadr[actuators[l*3+j].jid]]) +
+                    pd.ff_torque[j];
+            }
+        }
+         
         mj_step(m, d);
+
+
         if (auto message = Diverged(m->opt.disableflags, d)) {sim->run = 0; mju::strcpy_arr(sim->load_error, message);}
         sim->AddToHistory();
     }
@@ -122,7 +135,7 @@ public:
 
         com = Communicator::create_communicator(pm);
         if (!com) LOG_RETURN_FALSE("ERROR: Failed to create communicator");
-        system = std::make_shared<BasicWalkSystem>(pm, com);
+        system = std::make_shared<DynamicWalkSystem>(pm, com);
 
         Log("MuJoCo version %s", mj_versionString());
         if (mjVERSION_HEADER != mj_version()) LOG_RETURN_FALSE("Headers and library have different versions");
@@ -144,17 +157,17 @@ public:
         if (!(d = mj_makeData(m))) { mj_deleteModel(m); LOG_RETURN_FALSE("ERROR: Failed to create model data"); }
 
         // actuators
-        auto actuator_names = parameter("sim.actuators").asStringArray().getStrict();
+        auto joint_names = parameter("sim.joint_names").asStringArray().getStrict();
         auto initial_positions = parameter("sim.initial_positions").asDoubleArray().getStrict();
 
-        if (!actuator_names) {Log("ERROR: asStringArray parameter sim.actuators not set"); goto error;}
-        if (actuator_names->size() < 12) {Log("ERROR: Only gave %lld actuator names instead of 12", actuator_names->size()); goto error;}
+        if (!joint_names) {Log("ERROR: StringArray parameter joint_names not set"); goto error;}
+        if (joint_names->size() < 12) {Log("ERROR: Only gave %lld joint_names names instead of 12", joint_names->size()); goto error;}
         if (!initial_positions) {Log("ERROR: asDoubleArray parameter sim.initial_positions not set"); goto error;}
         if (initial_positions->size() < 12) {Log("ERROR: Only gave %lld initial positions instead of 12", initial_positions->size()); goto error;}
 
         for (uint32_t i = 0; i < 12; i++)
         {
-            actuators[i].name = actuator_names->at(i);
+            actuators[i].name = joint_names->at(i) + "_motor";
             actuators[i].initial_pos = initial_positions->at(i);
 
             if ((actuators[i].aid = mj_name2id(m, mjOBJ_ACTUATOR, actuators[i].name.c_str())) == -1)
@@ -189,6 +202,7 @@ public:
 
         double pos_mode = parameter("sim.pos_mode").asBool().get(false);
         bool start_paused = parameter("sim.start_paused").asBool().get(false);
+        double start_speed = parameter("sim.start_speed").asDouble().get(1.0);
 
         gui_thread = std::thread([this](bool start_paused){
             mjv_defaultCamera(&cam); mjv_defaultOption(&opt); mjv_defaultPerturb(&pert);
@@ -231,6 +245,23 @@ public:
                     mpc_rate_counter = 0;
                     step_counter = 0;
                     imu_timer = imu_dt;
+
+                    uint32_t speed_index = 0;
+                    for (uint32_t i = 0; i < sizeof(sim->percentRealTime) / sizeof(sim->percentRealTime[0]); i++)
+                        if (std::abs(start_speed - sim->percentRealTime[i]/100.0) < std::abs(start_speed - sim->percentRealTime[speed_index]/100.0))
+                            speed_index = i;
+
+                    sim->real_time_index = speed_index;
+                    sim->speed_changed = true;
+
+                    for (uint32_t i = 0; i < 12; i++)
+                    {
+                        joint_pd_stored_values[i].q_target.setZero();
+                        joint_pd_stored_values[i].q_dot_target.setZero();
+                        joint_pd_stored_values[i].ff_torque.setZero();
+                        joint_pd_stored_values[i].kp.setZero();
+                        joint_pd_stored_values[i].kd.setZero();
+                    }
                 }
             }
 

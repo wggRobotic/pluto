@@ -27,6 +27,7 @@ public:
     {
         std::queue<gait_phase> future_phases;
 
+        bool phase_switch;
         gait_phase phase;
         double phase_start_time;
     } legs[4];
