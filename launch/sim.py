@@ -21,6 +21,7 @@ def main():
         "ros.description_wait_tries" : 3,
 
         "dynamic_system" : args.mpc,
+        "static_walk.always_stance_pd" : True,
 
         "joint_names" : [
             "FL_hip_joint", "FL_shoulder_joint", "FL_knee_joint",
@@ -38,15 +39,18 @@ def main():
 
         "initial_cmd_height" : 0.18,
 
-        "cmd_bounds" :
-        {
+        "cmd_bounds" : {
             "roll_max"    : 0.4, "pitch_max"      : 0.4,
             "height_max"  : 0.2,
             "lin_vel_max" : 0.2, "ang_vel_max"    : 0.4
         },
 
-        "pd.natural_frequency" : 180.0,
-        "pd.damping_ratio" : 1.0,
+        "pd" : {
+            "natural_frequency" : 180.0,
+            "damping_ratio" : 1.0,
+            "stance_kp" : [100, 80, 30],
+            "stance_kd" : [0.08, 0.08, 0.08]
+        },
 
         "swing_trajectory_sample_count" : 21,
 
@@ -59,8 +63,7 @@ def main():
 
         "stance_amplitude" : 0.001,
 
-        "mpc" : 
-        {
+        "mpc" : {
             "debug_log" : False,
             "robot.f_range" : [0.0, 300.0],
             "robot.mu" : 0.6,
@@ -76,8 +79,7 @@ def main():
             ]
         },
 
-        "sim" : 
-        {
+        "sim" : {
             "start_speed" : args.s,
             "start_paused" : args.p,
             "model_path" : "config/pluto.mjcf.xml",

@@ -30,4 +30,6 @@ public:
 
     double gait_duration;
     GaitType gait_type;
+
+    bool always_stance_pd;
 };

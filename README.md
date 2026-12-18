@@ -60,5 +60,4 @@ Start with F5 or in the debug section in the left sidebar.
 
 # Images
 
-<img width="45%" src="media/rviz.png" />
-<img width="45%" src="media/mujoco.png" />
+<img width="48%" src="media/rviz.png" /> <img width="48%" src="media/mujoco.png" />

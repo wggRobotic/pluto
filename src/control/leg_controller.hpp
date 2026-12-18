@@ -22,6 +22,7 @@ public:
 
     RobotConfig* cfg;
     double natural_frequency, damping_ratio;
+    Eigen::Vector3d stance_kp, stance_kd;
 
     leg_mechanics mechanics[4];
 
@@ -29,6 +30,6 @@ public:
 
     void update_mechanics(uint32_t leg_i, const leg_joint_frame& joint_frame, const Eigen::Vector3d& gravity);
     
-    joint_pd_values calculate_ref_ik_and_joint_pd_values(uint32_t leg_i, LinearTrajectoryPoint& leg_ref);
+    joint_pd_values calculate_ref_ik_and_joint_pd_values(uint32_t leg_i, bool stance, LinearTrajectoryPoint& leg_ref);
     Eigen::Vector3d calculate_cartesian_pd_torques(uint32_t leg_i, bool stance, LinearTrajectoryPoint& leg_ref, Eigen::Vector3d ground_force);
 };

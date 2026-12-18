@@ -31,10 +31,10 @@ bool FootTrajectoryController::plan(double stance_duration, double swing_duratio
         double step_length = speed * stance_duration;
         traj.xy_direction = v.normalized();
 
-        traj.stance_func.f_x.make_polynomial({-step_length / 2.0, -speed});
-        traj.stance_func.f_y.make_cosine(0, param.stance_amplitude, M_PI/2.0, speed*M_PI/step_length);
+        traj.stance_func.f_x.make_polynomial({step_length / 2.0, -speed});
+        traj.stance_func.f_y.make_cosine(0, param.stance_amplitude, M_PI/2.0, M_PI/stance_duration);
 
-        traj.swing_I_func.f_x.make_polynomial_through_points(
+        if (!traj.swing_I_func.f_x.make_polynomial_through_points(
 
             eq_point<0>(0.0, traj.stance_func.f_x.eval_d<0>(stance_duration)),
             eq_point<1>(0.0, traj.stance_func.f_x.eval_d<1>(stance_duration)),
@@ -45,22 +45,22 @@ bool FootTrajectoryController::plan(double stance_duration, double swing_duratio
 
             eq_point<0>(swing_duration/2.0, 0.0),
             eq_point<2>(swing_duration/2.0, 0.0)
-        );
+        )) LOG_RETURN_FALSE("ERROR: Failed to create swing_I_x function");
 
-        traj.swing_II_func.f_x.make_polynomial_through_points(
+        if (!traj.swing_II_func.f_x.make_polynomial_through_points(
 
             eq_point<0>(0, 0.0),
             eq_point<2>(0, 0.0),
 
-            eq_point<1>(param.T_1_rel*swing_duration-swing_duration/2.0, 0.0),
+            eq_point<1>(param.T_1_rel*swing_duration - swing_duration/2.0, 0.0),
 
             eq_point<0>(swing_duration/2.0, traj.stance_func.f_x.eval_d<0>(0.0)),
             eq_point<1>(swing_duration/2.0, traj.stance_func.f_x.eval_d<1>(0.0)),
             eq_point<2>(swing_duration/2.0, traj.stance_func.f_x.eval_d<2>(0.0)),
             eq_point<3>(swing_duration/2.0, traj.stance_func.f_x.eval_d<3>(0.0))
-        );
+        )) LOG_RETURN_FALSE("ERROR: Failed to create swing_II_x function");
 
-        traj.swing_I_func.f_y.make_polynomial_through_points(
+        if (!traj.swing_I_func.f_y.make_polynomial_through_points(
 
             eq_point<0>(0.0, traj.stance_func.f_y.eval_d<0>(stance_duration)),
             eq_point<1>(0.0, traj.stance_func.f_y.eval_d<1>(stance_duration)),
@@ -71,9 +71,9 @@ bool FootTrajectoryController::plan(double stance_duration, double swing_duratio
             eq_point<1>(swing_duration/2.0, 0.0),
             eq_point<2>(swing_duration/2.0, 0.0),
             eq_point<3>(swing_duration/2.0, param.jerk_rel / (duration*duration*duration))
-        );
+        )) LOG_RETURN_FALSE("ERROR: Failed to create swing_I_y function");
 
-        traj.swing_II_func.f_y.make_polynomial_through_points(
+        if (!traj.swing_II_func.f_y.make_polynomial_through_points(
 
             eq_point<0>(0.0, param.height),
             eq_point<1>(0.0, 0.0),
@@ -84,7 +84,7 @@ bool FootTrajectoryController::plan(double stance_duration, double swing_duratio
             eq_point<1>(swing_duration/2.0, traj.stance_func.f_y.eval_d<1>(0.0)),
             eq_point<2>(swing_duration/2.0, traj.stance_func.f_y.eval_d<2>(0.0)),
             eq_point<3>(swing_duration/2.0, traj.stance_func.f_y.eval_d<3>(0.0))  
-        );
+        )) LOG_RETURN_FALSE("ERROR: Failed to create swing_II_y function");
     }
 
     return true;

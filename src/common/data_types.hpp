@@ -9,7 +9,7 @@ struct TrajectoryPoint
     Eigen::Vector3d ang_vel{0,0,0}, ang_acc{0,0,0};
 };
 
-struct LinearTrajectoryPoint { Eigen::Vector3d pos, vel, acc; };
+struct LinearTrajectoryPoint { Eigen::Vector3d pos{0,0,0}, vel{0,0,0}, acc{0,0,0}; };
 
 enum GaitType
 {

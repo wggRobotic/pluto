@@ -41,6 +41,8 @@ bool DynamicWalkSystem::create()
     if (!swing_controller.create()) LOG_RETURN_FALSE("ERROR: Failed to create swing_trajectory_controller");
     if (!mpc_controller.create()) LOG_RETURN_FALSE("ERROR: Failed to create mpc_controller");
     if (!state_estimator.create()) LOG_RETURN_FALSE("ERROR: Failed to create state_estimator");
+    if (!leg_controller.create()) LOG_RETURN_FALSE("ERROR: Failed to create leg_controller");
+    
     cmd_filter.create();
 
     return true;

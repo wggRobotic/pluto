@@ -99,7 +99,7 @@ double law_of_cosines_clamped(double l1, double l2, double b)
     return acos(std::clamp((l1*l1 + l2*l2 - b*b)/(2*l1*l2), -1.0, 1.0));
 };
 
-joint_pd_values LegController::calculate_ref_ik_and_joint_pd_values(uint32_t leg_i, LinearTrajectoryPoint& leg_ref)
+joint_pd_values LegController::calculate_ref_ik_and_joint_pd_values(uint32_t leg_i, bool stance, LinearTrajectoryPoint& leg_ref)
 {
     auto& leg = cfg->legs[leg_i];
     auto& mec  = mechanics[leg_i];
@@ -178,10 +178,20 @@ joint_pd_values LegController::calculate_ref_ik_and_joint_pd_values(uint32_t leg
     joint_pd_values values;
     values.q_target = q;
     values.q_dot_target = q_dot;
-    values.kp = mec.m * (natural_frequency * natural_frequency);
-    values.kd = mec.m * (2.0 * natural_frequency * damping_ratio);
-    values.ff_torque = mec.m * q_dotdot + mec.c_qdot + mec.q;
-
+    
+    if (stance)
+    {
+        values.kp = stance_kp.asDiagonal();
+        values.kd = stance_kd.asDiagonal();
+        values.ff_torque.setZero();
+    }
+    else
+    {
+        values.kp = mec.m * (natural_frequency * natural_frequency);
+        values.kd = mec.m * (2.0 * natural_frequency * damping_ratio);
+        values.ff_torque = mec.m * q_dotdot + mec.c_qdot + mec.q;
+    }
+    
     return values;
 }
 
@@ -209,6 +219,16 @@ bool LegController::create()
 {
     natural_frequency = parameter("pd.natural_frequency").asDouble().get(180.0);
     damping_ratio = parameter("pd.damping_ratio").asDouble().get(1.0);
+
+    auto stance_kp_vec = parameter("pd.stance_kp").asDoubleArray().get({});
+    auto stance_kd_vec = parameter("pd.stance_kd").asDoubleArray().get({});
+
+    if (stance_kp_vec.size() < 3) stance_kp = Eigen::Vector3d(100, 80, 30);
+    else stance_kp = Eigen::Vector3d(stance_kp_vec[0], stance_kp_vec[1], stance_kp_vec[2]);
+
+    if (stance_kd_vec.size() < 3) stance_kd = Eigen::Vector3d(0.08, 0.08, 0.08);
+    else stance_kd = Eigen::Vector3d(stance_kd_vec[0], stance_kd_vec[1], stance_kd_vec[2]);
+
 
     return true;
 }

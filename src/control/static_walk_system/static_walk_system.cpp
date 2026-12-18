@@ -6,6 +6,8 @@ bool StaticWalkSystem::create()
     if (description.empty()) LOG_RETURN_FALSE("ERROR: description is empty");
     if (!cfg.load_from_urdf(description)) LOG_RETURN_FALSE("ERROR: Failed to load urdf");
 
+    always_stance_pd = parameter("static_walk.always_stance_pd").asBool().get(false);
+
     cmd_filter.create();
 
     if (!trajectory_controller.create()) LOG_RETURN_FALSE("ERROR: Failed to create foot_trajectory_controller");
@@ -14,6 +16,10 @@ bool StaticWalkSystem::create()
     gait_duration = 1.0;
 
     imu = TrajectoryPoint();
+
+    if (!trajectory_controller.create()) LOG_RETURN_FALSE("ERROR: Failed to create foot_trajectory_controller");
+    if (!state_estimator.create()) LOG_RETURN_FALSE("ERROR: Failed to create state_estimator");
+    if (!leg_controller.create()) LOG_RETURN_FALSE("ERROR: Failed to create leg_controller");
 
     return true;
 }
@@ -42,7 +48,7 @@ std::array<joint_pd_values, 4> StaticWalkSystem::step(JointStates& js)
     );
 
 
-    double gait_times[4]; std::array<double, 4> contact_trusts;
+    std::array<double, 4> gait_times; std::array<double, 4> contact_trusts; std::array<double, 4> is_stance;
     std::array<joint_pd_values, 4> pd_values;
     std::array<LinearTrajectoryPoint, 4> ref_foot_states, current_foot_states;
 
@@ -50,7 +56,8 @@ std::array<joint_pd_values, 4> StaticWalkSystem::step(JointStates& js)
     {
         gait_times[leg_i] = std::fmod(js.time + (1.0 - swing_offsets[gait_type][leg_i] - swing_lengths[gait_type])*gait_duration, gait_duration);
 
-        contact_trusts[leg_i] = (gait_times[leg_i] < (1.0 - swing_lengths[gait_type_new]) * gait_duration ? 1.0 : 0.0);
+        is_stance[leg_i] = gait_times[leg_i] < (1.0 - swing_lengths[gait_type_new]) * gait_duration;
+        contact_trusts[leg_i] = (is_stance[leg_i] ? 1.0 : 0.0);
 
         leg_joint_frame jf; jf.q = js.legs[leg_i].pos; jf.q_dot = js.legs[leg_i].vel; jf.q_dotdot.setZero();
 
@@ -59,13 +66,14 @@ std::array<joint_pd_values, 4> StaticWalkSystem::step(JointStates& js)
         current_foot_states[leg_i].pos = leg_controller.mechanics[leg_i].foot.pos;
         current_foot_states[leg_i].vel = leg_controller.mechanics[leg_i].foot.vel;
 
-        ref_foot_states[leg_i] = trajectory_controller.eval(gait_times[leg_i], leg_i);
+        if (gait_type != GaitType::STAND) ref_foot_states[leg_i] = trajectory_controller.eval(gait_times[leg_i], leg_i);
+        else ref_foot_states[leg_i].pos = trajectory_controller.base_positions[leg_i];
 
         ref_foot_states[leg_i].pos = cmd_orientation.inverse() * (ref_foot_states[leg_i].pos - Eigen::Vector3d(0,0, -cfg.legs[leg_i].foot_radius + cmd.height));
         ref_foot_states[leg_i].vel = cmd_orientation.inverse() * ref_foot_states[leg_i].vel;
         ref_foot_states[leg_i].acc = cmd_orientation.inverse() * ref_foot_states[leg_i].acc;
 
-        pd_values[leg_i] = leg_controller.calculate_ref_ik_and_joint_pd_values(leg_i, ref_foot_states[leg_i]);
+        pd_values[leg_i] = leg_controller.calculate_ref_ik_and_joint_pd_values(leg_i, is_stance[leg_i] || always_stance_pd, ref_foot_states[leg_i]);
     }
 
     TrajectoryPoint estimated_state = state_estimator.estimate_state(imu, leg_controller.mechanics, contact_trusts, js.time);
@@ -92,6 +100,7 @@ std::array<joint_pd_values, 4> StaticWalkSystem::step(JointStates& js)
         com->pub_tf(estimate_to_aligned_pose, "world_estimate", "base_link");
     }
 
+    com->pub_gait_times( gait_times);
     com->pub_pd_values(pd_values, js.time);
     com->pub_trajectories(ref_foot_states, current_foot_states, js.time);
 

@@ -95,7 +95,7 @@ public:
             }
             else
             {
-                //static_walk->update_imu(imu_data);
+                static_walk->update_imu(imu_data);
                 joint_pd_stored_values = static_walk->step(js);
             }
         }

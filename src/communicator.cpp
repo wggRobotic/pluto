@@ -51,6 +51,9 @@ public:
         );
         pose_msg.value.pose.position.z = parameter("initial_cmd_height").asDouble().get(0.18);
 
+        gait_times_pub = node->create_publisher<std_msgs::msg::Float64MultiArray>("debug/gait_times", 1);
+        gait_times_msg.data.resize(4);
+
         target_trajectories_pub = node->create_publisher<trajectory_msgs::msg::MultiDOFJointTrajectory>("debug/target_foot_trajectories", 1);
         current_trajectories_pub = node->create_publisher<trajectory_msgs::msg::MultiDOFJointTrajectory>("debug/current_foot_trajectories", 1);
         target_trajectories_msg.points.resize(4); current_trajectories_msg.points.resize(4);
@@ -101,6 +104,9 @@ public:
     rclcpp::Subscription<geometry_msgs::msg::PoseStamped>::SharedPtr pose_sub;
     common::Atomic<geometry_msgs::msg::TwistStamped> twist_msg; common::Atomic<geometry_msgs::msg::PoseStamped> pose_msg;
     double cmd_timeout;
+
+    rclcpp::Publisher<std_msgs::msg::Float64MultiArray>::SharedPtr gait_times_pub;
+    std_msgs::msg::Float64MultiArray gait_times_msg;
 
     rclcpp::Publisher<trajectory_msgs::msg::MultiDOFJointTrajectory>::SharedPtr target_trajectories_pub, current_trajectories_pub;
     trajectory_msgs::msg::MultiDOFJointTrajectory target_trajectories_msg, current_trajectories_msg;
@@ -159,6 +165,13 @@ public:
         return cmd;
     }
 
+    virtual void pub_gait_times(std::array<double, 4>& times) override
+    {
+        for (uint32_t i = 0; i < 4; i++) gait_times_msg.data[i] = times[i];
+
+        gait_times_pub->publish(gait_times_msg);
+    }
+
     static inline void linear_trajectory_point_to_ros(LinearTrajectoryPoint& point, trajectory_msgs::msg::MultiDOFJointTrajectoryPoint& ros)
     {
         ros.transforms[0].translation.x = point.pos.x();
@@ -208,7 +221,7 @@ public:
             pdff.pos_msg.data       [3*l+j] = pd_values[l].q_target[j];
             pdff.vel_msg.data       [3*l+j] = pd_values[l].q_dot_target[j];
             pdff.ff_torque_msg.data [3*l+j] = pd_values[l].ff_torque[j];
-            pdff.kp_msg.data        [3*l+j] = pd_values[l].kd(j ,j);
+            pdff.kp_msg.data        [3*l+j] = pd_values[l].kp(j ,j);
             pdff.kd_msg.data        [3*l+j] = pd_values[l].kd(j, j);
         }
         
