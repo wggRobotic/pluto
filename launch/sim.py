@@ -1,15 +1,13 @@
-from pathlib import Path
-import argparse
-import sys, os, shutil
+import argparse, sys, pathlib
 
 parser = argparse.ArgumentParser()
-parser.add_argument("-debug", action="store_true")
+parser.add_argument("-d", "-debug", action="store_true")
 parser.add_argument("-mpc", action="store_true")
-parser.add_argument("-p", action="store_true")
-parser.add_argument("-s", type=float, default=1.0)
+parser.add_argument("-p", "-pause", action="store_true")
+parser.add_argument("-s", "-slowdown", type=float, default=1.0, metavar="factor")
 args = parser.parse_args()
     
-sys.path.append(str(Path(__file__).resolve().parent.parent / "build" / ("debug" if args.debug else "release")))
+sys.path.append(str(pathlib.Path(__file__).resolve().parent.parent / "build" / ("debug" if args.d else "release")))
 
 import pluto
 
@@ -21,6 +19,8 @@ def main():
         "load_description_from_file" : False,
         "description_path" : "",
         "ros.description_wait_tries" : 3,
+
+        "dynamic_system" : args.mpc,
 
         "joint_names" : [
             "FL_hip_joint", "FL_shoulder_joint", "FL_knee_joint",

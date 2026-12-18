@@ -13,14 +13,17 @@ bool StaticWalkSystem::create()
     gait_type = GaitType::STAND;
     gait_duration = 1.0;
 
+    imu = TrajectoryPoint();
+
     return true;
 }
 
-std::array<std::array<Eigen::Vector3d, 4>, 2> StaticWalkSystem::step(JointStates& js)
+std::array<joint_pd_values, 4> StaticWalkSystem::step(JointStates& js)
 {
     com->pub_joint_state(cfg, js);
 
     RobotCommand cmd = cmd_filter.filter_cmd(com->get_cmd());
+    Sophus::SO3d cmd_orientation = Sophus::SO3d::rotY(cmd.pitch) * Sophus::SO3d::rotX(cmd.roll);
     
     double gait_duration_new = com->get_gait_duration();
     GaitType gait_type_new = com->get_gait_type();
@@ -38,19 +41,59 @@ std::array<std::array<Eigen::Vector3d, 4>, 2> StaticWalkSystem::step(JointStates
         Eigen::Vector3d(cmd.lin_x, cmd.lin_y, cmd.ang_z)
     );
 
-    std::array<std::array<Eigen::Vector3d, 4>, 2> joint_positions_and_velocities;
+
+    double gait_times[4]; std::array<double, 4> contact_trusts;
+    std::array<joint_pd_values, 4> pd_values;
+    std::array<LinearTrajectoryPoint, 4> ref_foot_states, current_foot_states;
 
     for (uint32_t leg_i = 0; leg_i < 4; leg_i++)
-    {   
+    {
+        gait_times[leg_i] = std::fmod(js.time + (1.0 - swing_offsets[gait_type][leg_i] - swing_lengths[gait_type])*gait_duration, gait_duration);
 
+        contact_trusts[leg_i] = (gait_times[leg_i] < (1.0 - swing_lengths[gait_type_new]) * gait_duration ? 1.0 : 0.0);
 
-        TrajectoryPoint leg_ref = trajectory_controller.eval(std::fmod(js.time + (1.0 - swing_offsets[gait_type][leg_i] - swing_lengths[gait_type])*gait_duration, gait_duration), leg_i);
+        leg_joint_frame jf; jf.q = js.legs[leg_i].pos; jf.q_dot = js.legs[leg_i].vel; jf.q_dotdot.setZero();
 
-        
-        joint_positions_and_velocities[0][leg_i] = angles;
+        leg_controller.update_mechanics(leg_i, jf, imu.pose.so3().inverse() * Eigen::Vector3d(0.0, 0.0, -9.81));
+
+        current_foot_states[leg_i].pos = leg_controller.mechanics[leg_i].foot.pos;
+        current_foot_states[leg_i].vel = leg_controller.mechanics[leg_i].foot.vel;
+
+        ref_foot_states[leg_i] = trajectory_controller.eval(gait_times[leg_i], leg_i);
+
+        ref_foot_states[leg_i].pos = cmd_orientation.inverse() * (ref_foot_states[leg_i].pos - Eigen::Vector3d(0,0, -cfg.legs[leg_i].foot_radius + cmd.height));
+        ref_foot_states[leg_i].vel = cmd_orientation.inverse() * ref_foot_states[leg_i].vel;
+        ref_foot_states[leg_i].acc = cmd_orientation.inverse() * ref_foot_states[leg_i].acc;
+
+        pd_values[leg_i] = leg_controller.calculate_ref_ik_and_joint_pd_values(leg_i, ref_foot_states[leg_i]);
     }
 
-    com->pub_target_joint_positions(joint_positions_and_velocities[0], js.time);
+    TrajectoryPoint estimated_state = state_estimator.estimate_state(imu, leg_controller.mechanics, contact_trusts, js.time);
 
-    return joint_positions_and_velocities;
+    {
+        TrajectoryPoint aligned_state; Sophus::SE3d estimate_to_aligned_pose;
+        aligned_state.pose.translation().z() = estimated_state.pose.translation().z();
+        estimate_to_aligned_pose.translation().x() = estimated_state.pose.translation().x();
+        estimate_to_aligned_pose.translation().y() = estimated_state.pose.translation().y();
+
+        Eigen::Matrix3d R = estimated_state.pose.so3().matrix();
+        Eigen::Vector3d rpy(
+            std::atan2(R(2, 1), R(2, 2)),
+            std::atan2(-R(2, 0), std::hypot(R(2, 1), R(2, 2))),
+            std::atan2(R(1, 0), R(0, 0))
+        );
+
+        aligned_state.pose.so3() = Sophus::SO3d::rotY(rpy[1]) * Sophus::SO3d::rotX(rpy[0]);
+        estimate_to_aligned_pose.so3() = Sophus::SO3d::rotZ(rpy[2]);
+        aligned_state.lin_vel = estimate_to_aligned_pose.so3().inverse() * estimated_state.lin_vel;
+        aligned_state.ang_vel = estimate_to_aligned_pose.so3().inverse() * estimated_state.ang_vel;
+
+        com->pub_tf(aligned_state.pose, "base_link", "chassis");
+        com->pub_tf(estimate_to_aligned_pose, "world_estimate", "base_link");
+    }
+
+    com->pub_pd_values(pd_values, js.time);
+    com->pub_trajectories(ref_foot_states, current_foot_states, js.time);
+
+    return pd_values;
 }

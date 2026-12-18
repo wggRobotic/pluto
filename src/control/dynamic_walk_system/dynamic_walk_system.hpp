@@ -12,7 +12,7 @@ class DynamicWalkSystem : public Logger, ParameterSpace
 {
 public:
     DynamicWalkSystem(std::shared_ptr<ParameterManager>& pm, std::shared_ptr<Communicator> communicator)
-      : Logger("walk_system"), ParameterSpace(pm), cfg(pm), com(communicator),
+      : Logger("dynamic_walk_system"), ParameterSpace(pm), cfg(pm), com(communicator),
         gait_scheduler(pm), mpc_controller(pm, &cfg), leg_controller(pm, &cfg),
         swing_controller(pm, com.get()), state_estimator(pm, &cfg), cmd_filter(pm) {}
 

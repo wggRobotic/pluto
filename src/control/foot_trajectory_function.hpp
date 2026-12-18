@@ -1,3 +1,5 @@
+#pragma once
+
 #include <Eigen/Eigen>
 
 template<uint32_t order>

@@ -16,9 +16,10 @@ python3 launch/sim.py
 ```
 | Flag | Description | 
 |------|-------------|
-| `-debug` | Launch from debug build |
+| `-d`, `-debug` | Launch from debug build |
 | `-mpc` | Start mpc/swing control system instead of joint position system |
-| `-p` | Start paused|
+| `-p`, `-pause` | Start paused |
+| `-s factor`, `-slowdown factor` | Run the simulation slowed down by `factor`|
 
 # Setup
 
@@ -54,10 +55,10 @@ docker compose run sim
 ```
 
 # Debugging
-This repo contains a launch.json with GDB for the VSCode Debugger
-Start with F5 or in the debug section
+This repo contains a `.vscode/launch.json` with GDB for the VSCode Debugger. 
+Start with F5 or in the debug section in the left sidebar.
 
 # Images
 
-<img width="48%" src="media/rviz.png" />
-<img width="48%" src="media/mujoco.png" />
+<img width="45%" src="media/rviz.png" />
+<img width="45%" src="media/mujoco.png" />

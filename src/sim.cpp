@@ -1,3 +1,4 @@
+#include "control/static_walk_system/static_walk_system.hpp"
 #include "control/dynamic_walk_system/dynamic_walk_system.hpp"
 
 #include <mujoco/mujoco.h>
@@ -40,7 +41,9 @@ public:
         double initial_pos;
     } actuators[12];
 
-    std::shared_ptr<DynamicWalkSystem> system; bool system_created = false; 
+    std::shared_ptr<StaticWalkSystem> static_walk;
+    std::shared_ptr<DynamicWalkSystem> dynamic_walk;
+    bool walk_system_created = false; bool dynamic_system;
     std::shared_ptr<Communicator> com;
 
     double imu_dt, imu_timer, dt;
@@ -51,7 +54,7 @@ public:
 
     void step()
     {
-        system_created = false;
+        walk_system_created = false;
 
         if ((imu_timer += dt) >= imu_dt)
         {
@@ -75,18 +78,26 @@ public:
                 js.legs[i/3].torque[i%3] = d->qfrc_actuator[dof_adr];
             }
 
-            system->update_imu(imu_data);
-            if (mpc_rate_counter % mpc_rate == 1) system->copy_from_mpc();
-            
-            joint_pd_stored_values = system->step(js);
-
-            if (mpc_rate_counter % mpc_rate == 0)
+            if (dynamic_system)
             {
-                system->copy_to_mpc();
-                system->run_mpc();
-            }
+                dynamic_walk->update_imu(imu_data);
+                if (mpc_rate_counter % mpc_rate == 1) dynamic_walk->copy_from_mpc();
+                
+                joint_pd_stored_values = dynamic_walk->step(js);
 
-            mpc_rate_counter++;
+                if (mpc_rate_counter % mpc_rate == 0)
+                {
+                    dynamic_walk->copy_to_mpc();
+                    dynamic_walk->run_mpc();
+                }
+
+                mpc_rate_counter++;
+            }
+            else
+            {
+                //static_walk->update_imu(imu_data);
+                joint_pd_stored_values = static_walk->step(js);
+            }
         }
 
         step_counter++;
@@ -103,25 +114,24 @@ public:
          
         mj_step(m, d);
 
-
-        if (auto message = Diverged(m->opt.disableflags, d)) {sim->run = 0; mju::strcpy_arr(sim->load_error, message);}
+        if (m->opt.disableflags & mjDSBL_AUTORESET) for (mjtWarning w : {mjWARN_BADQACC, mjWARN_BADQVEL, mjWARN_BADQPOS})
+        {
+            if (d->warning[w].number > 0)
+            {
+                sim->run = 0;
+                mju::strcpy_arr(sim->load_error, mju_warningText(w, d->warning[w].lastinfo));
+            }
+        }
+            
         sim->AddToHistory();
     }
 
     Simulator(const std::shared_ptr<ParameterManager>& pm) : Logger("simulator"), ParameterSpace(pm) {}
 
-    const char* Diverged(int disableflags, const mjData* d)
-    {
-        if (disableflags & mjDSBL_AUTORESET)
-            for (mjtWarning w : {mjWARN_BADQACC, mjWARN_BADQVEL, mjWARN_BADQPOS})
-            if (d->warning[w].number > 0)
-                return mju_warningText(w, d->warning[w].lastinfo);
-
-        return nullptr;
-    }
-
     bool init()
     {
+        dynamic_system = parameter("dynamic_system").asBool().get(false);
+        
         imu_dt = 1.0 / parameter("sim.imu_frequency").asDouble().get(100.0);
         dt =           parameter("sim.dt")           .asDouble().get(0.001);
         mpc_rate =     parameter("sim.mpc_rate")     .asInt()   .get(3);
@@ -135,7 +145,8 @@ public:
 
         com = Communicator::create_communicator(pm);
         if (!com) LOG_RETURN_FALSE("ERROR: Failed to create communicator");
-        system = std::make_shared<DynamicWalkSystem>(pm, com);
+        if (dynamic_system) dynamic_walk = std::make_shared<DynamicWalkSystem>(pm, com);
+        else static_walk = std::make_shared<StaticWalkSystem>(pm, com);
 
         Log("MuJoCo version %s", mj_versionString());
         if (mjVERSION_HEADER != mj_version()) LOG_RETURN_FALSE("Headers and library have different versions");
@@ -157,7 +168,7 @@ public:
         if (!(d = mj_makeData(m))) { mj_deleteModel(m); LOG_RETURN_FALSE("ERROR: Failed to create model data"); }
 
         // actuators
-        auto joint_names = parameter("sim.joint_names").asStringArray().getStrict();
+        auto joint_names = parameter("joint_names").asStringArray().getStrict();
         auto initial_positions = parameter("sim.initial_positions").asDoubleArray().getStrict();
 
         if (!joint_names) {Log("ERROR: StringArray parameter joint_names not set"); goto error;}
@@ -235,10 +246,12 @@ public:
                 for (uint32_t i = 0; i < 12; i++) d->qpos[m->jnt_qposadr[actuators[i].jid]] = actuators[i].initial_pos;
                 mj_forward(m, d);
 
-                if (!system_created)
+                if (!walk_system_created)
                 {
-                    if (!system->create()) { Log("ERROR: Failed to create Walk System"); sim->mtx.unlock(); break;}
-                    system_created = true;
+                    if (dynamic_system) {if (!dynamic_walk->create()) { Log("ERROR: Failed to create Dynamic Walk System"); sim->mtx.unlock(); break;}}
+                    else if (!static_walk->create()) { Log("ERROR: Failed to create Static Walk System"); sim->mtx.unlock(); break;}
+                    
+                    walk_system_created = true;
 
                     sim->AddToHistory();
 
@@ -254,7 +267,7 @@ public:
                     sim->real_time_index = speed_index;
                     sim->speed_changed = true;
 
-                    for (uint32_t i = 0; i < 12; i++)
+                    for (uint32_t i = 0; i < 4; i++)
                     {
                         joint_pd_stored_values[i].q_target.setZero();
                         joint_pd_stored_values[i].q_dot_target.setZero();

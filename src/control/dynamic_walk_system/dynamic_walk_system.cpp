@@ -36,6 +36,7 @@ bool DynamicWalkSystem::create()
         frame.ground_forces[i].setZero();
     }
     frame.last_js = JointStates();
+    imu = TrajectoryPoint();
 
     if (!swing_controller.create()) LOG_RETURN_FALSE("ERROR: Failed to create swing_trajectory_controller");
     if (!mpc_controller.create()) LOG_RETURN_FALSE("ERROR: Failed to create mpc_controller");
@@ -164,6 +165,7 @@ std::array<joint_pd_values, 4> DynamicWalkSystem::step(JointStates& js)
             ref_foot_state_robot.acc = imu.pose.so3().inverse() * frame.ref_foot_states[i].acc;
         }
 
+        pd_values[i].q_target.setZero(); pd_values[i].q_dot_target.setZero(); pd_values[i].kp.setZero(); pd_values[i].kd.setZero();
         pd_values[i].ff_torque = leg_controller.calculate_cartesian_pd_torques(i, frame.phase_targets[i].stance, ref_foot_state_robot, frame.ground_forces[i]);
     }
 

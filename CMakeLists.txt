@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.5)
 
 project(pluto)
 
-#add_subdirectory(rsp)
+add_subdirectory(rsp)
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
@@ -39,6 +39,9 @@ add_library(pluto_sim STATIC
     src/control/dynamic_walk_system/gait_scheduler.cpp
     src/control/dynamic_walk_system/swing_trajectory_controller.cpp
     src/control/dynamic_walk_system/mpc_controller.cpp
+
+    src/control/static_walk_system/static_walk_system.cpp
+    src/control/static_walk_system/foot_trajectory_controller.cpp
 )
 
 target_include_directories(pluto_sim PRIVATE src/ src/common/)
