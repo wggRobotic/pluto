@@ -22,6 +22,7 @@ def main():
 
         "dynamic_system" : args.mpc,
         "static_walk.always_stance_pd" : True,
+        "stance_amplitude" : 0.001,
 
         "joint_names" : [
             "FL_hip_joint", "FL_shoulder_joint", "FL_knee_joint",
@@ -46,10 +47,10 @@ def main():
         },
 
         "pd" : {
-            "natural_frequency" : 180.0,
+            "natural_frequency" : 300.0,
             "damping_ratio" : 1.0,
-            "stance_kp" : [100, 80, 30],
-            "stance_kd" : [0.08, 0.08, 0.08]
+            "stance_kp" : [200, 200, 100],
+            "stance_kd" : [2.0, 1.0, 0.5]
         },
 
         "swing_trajectory_sample_count" : 21,
@@ -60,8 +61,6 @@ def main():
             "T_1_rel" : 0.8,
             "jerk_rel" : 1.0
         },
-
-        "stance_amplitude" : 0.001,
 
         "mpc" : {
             "debug_log" : False,

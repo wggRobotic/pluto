@@ -5,8 +5,10 @@
 
 struct leg_joint_frame{ Eigen::Vector3d q, q_dot, q_dotdot; };
 
-struct leg_mechanics : public leg_joint_frame
+struct leg_mechanics
 {
+    Eigen::Vector3d q, q_dot, q_dotdot;
+
     LinearTrajectoryPoint foot;
 
     Eigen::Matrix3d jacobian, jacobian_dot;
@@ -28,8 +30,12 @@ public:
 
     bool create();
 
-    void update_mechanics(uint32_t leg_i, const leg_joint_frame& joint_frame, const Eigen::Vector3d& gravity);
-    
-    joint_pd_values calculate_ref_ik_and_joint_pd_values(uint32_t leg_i, bool stance, LinearTrajectoryPoint& leg_ref);
-    Eigen::Vector3d calculate_cartesian_pd_torques(uint32_t leg_i, bool stance, LinearTrajectoryPoint& leg_ref, Eigen::Vector3d ground_force);
+    void update_mechanics(const std::array<leg_joint_frame, 4>& leg_joint_frames, const Eigen::Vector3d& gravity);
+ 
+    leg_joint_frame inverse_kinematics_bounded(uint32_t leg_i, LinearTrajectoryPoint& leg_ref);
+
+    joint_pd_values calc_from_ground_force(uint32_t leg_i, Eigen::Vector3d ground_force);
+    joint_pd_values calc_from_swing_cartesian_pd(uint32_t leg_i, LinearTrajectoryPoint& leg_ref);
+    joint_pd_values calc_for_swing_joint_pd(uint32_t leg_i, leg_joint_frame& leg_ref);
+    joint_pd_values calc_for_stance_joint_pd(uint32_t leg_i, leg_joint_frame& leg_ref);  
 };

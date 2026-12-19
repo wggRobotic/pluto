@@ -37,8 +37,8 @@ struct JointStates {
 
 struct joint_pd_values
 {
-    Eigen::Vector3d q_target, q_dot_target, ff_torque;
-    Eigen::Matrix3d kp, kd;
+    Eigen::Vector3d q_target = Eigen::Vector3d::Zero(), q_dot_target = Eigen::Vector3d::Zero(), ff_torque = Eigen::Vector3d::Zero();
+    Eigen::Matrix3d kp = Eigen::Matrix3d::Zero(), kd = Eigen::Matrix3d::Zero();
 };
 
 struct RobotCommand

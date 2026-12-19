@@ -1,97 +1,100 @@
 #include "leg_controller.hpp"
 
-void LegController::update_mechanics(uint32_t leg_i, const leg_joint_frame& joint_frame, const Eigen::Vector3d& gravity)
+void LegController::update_mechanics(const std::array<leg_joint_frame, 4>& leg_joint_frames, const Eigen::Vector3d& gravity)
 {
-    auto& leg = cfg->legs[leg_i];
-    auto& mec  = mechanics[leg_i];
-
-    mec.q        = joint_frame.q;
-    mec.q_dot    = joint_frame.q_dot;
-    mec.q_dotdot = joint_frame.q_dotdot;
-    
-    Sophus::SO3d R[3];
-    Eigen::Vector3d p[4] = { Eigen::Vector3d::Zero()};
-
-    R[0] = Sophus::SO3d::rotX(mec.q[0]);
-    p[1] = p[0] + R[0] * Eigen::Vector3d(0, (leg_i%2 ? -1.0 : 1.0) * leg.segments[0].length, 0);
-
-    R[1] = R[0] * Sophus::SO3d::rotY(mec.q[1]);
-    p[2] = p[1] + R[1] * Eigen::Vector3d(0, 0, -leg.segments[1].length);
-
-    R[2] = R[1] * Sophus::SO3d::rotY(mec.q[2]);
-    p[3] = p[2] + R[2] * Eigen::Vector3d(0, 0, -leg.segments[2].length);
-
-    mec.foot.pos = p[3] + leg.origin_pos;
-
-    Eigen::Vector3d w[3] = {
-        Eigen::Vector3d::UnitX(),
-        R[0] * Eigen::Vector3d::UnitY(),
-        R[1] * Eigen::Vector3d::UnitY()
-    };
-
-    mec.jacobian.col(0) = w[0].cross(p[3] - p[0]);
-    mec.jacobian.col(1) = w[1].cross(p[3] - p[1]);
-    mec.jacobian.col(2) = w[2].cross(p[3] - p[2]);
-
-    mec.foot.vel = mec.jacobian * mec.q_dot;
-
-    Eigen::Vector3d omega[3];
-
-    omega[0] =            w[0] * mec.q_dot[0];
-    omega[1] = omega[0] + w[1] * mec.q_dot[1];
-    omega[2] = omega[1] + w[2] * mec.q_dot[2];
-
-    Eigen::Vector3d w_dot[3];
-
-    w_dot[0] = Eigen::Vector3d::Zero();
-    w_dot[1] = omega[0].cross(w[1]);
-    w_dot[2] = omega[1].cross(w[2]);
-
-    Eigen::Vector3d p_dot[4] = {Eigen::Vector3d::Zero()};
-
-    for (uint32_t i = 0; i < 3; i++) p_dot[i+1] = p_dot[i] + omega[i].cross(p[i+1] - p[i]);
-
-    for (uint32_t i = 0; i < 3; i++) mec.jacobian_dot.col(i) = w_dot[i].cross(p[3] - p[i]) + w[i].cross(p_dot[3] - p_dot[i]);
-
-    mec.foot.acc = mec.jacobian_dot * mec.q_dot + mec.jacobian * mec.q_dotdot;
-
-    Eigen::Vector3d alpha[3] = {Eigen::Vector3d::Zero()};
-
-    alpha[1] = alpha[0] + w_dot[1] * mec.q_dot[1];
-    alpha[2] = alpha[1] + w_dot[2] * mec.q_dot[2];
-
-    Eigen::Vector3d a_link[4] = {Eigen::Vector3d::Zero()};
-
-    for (uint32_t k = 0; k < 3; k++)
-        a_link[k+1] = a_link[k] + alpha[k].cross(p[k+1] - p[k]) + omega[k].cross(omega[k].cross(p[k+1] - p[k]));
-    
-    mec.m.setZero(); mec.g.setZero(); mec.c_qdot.setZero();
-
-    for (uint32_t k = 0; k < 3; k++)
+    for (uint32_t leg_i = 0; leg_i < 4; leg_i++)
     {
-        Eigen::Vector3d r_com = R[k] * leg.segments[k].com.translation();
+        auto& leg = cfg->legs[leg_i];
+        auto& mec  = mechanics[leg_i];
 
-        Eigen::Matrix3d R_com = (R[k] * leg.segments[k].com.so3()).matrix();
+        mec.q        = leg_joint_frames[leg_i].q;
+        mec.q_dot    = leg_joint_frames[leg_i].q_dot;
+        mec.q_dotdot = leg_joint_frames[leg_i].q_dotdot;
+        
+        Sophus::SO3d R[3];
+        Eigen::Vector3d p[4] = { Eigen::Vector3d::Zero()};
 
-        Eigen::Matrix3d I_base_k = R_com * (leg.segments[k].inertia * R_com.transpose());
+        R[0] = Sophus::SO3d::rotX(mec.q[0]);
+        p[1] = p[0] + R[0] * Eigen::Vector3d(0, (leg_i%2 ? -1.0 : 1.0) * leg.segments[0].length, 0);
 
-        Eigen::Matrix3d Jv_com = Eigen::Matrix3d::Zero(), Jw_com = Eigen::Matrix3d::Zero();
+        R[1] = R[0] * Sophus::SO3d::rotY(mec.q[1]);
+        p[2] = p[1] + R[1] * Eigen::Vector3d(0, 0, -leg.segments[1].length);
 
-        for (uint32_t i = 0; i <= k; i++) Jv_com.col(i) = w[i].cross((p[k] + r_com) - p[i]);
-        for (uint32_t i = 0; i <= k; i++) Jw_com.col(i) = w[i];
+        R[2] = R[1] * Sophus::SO3d::rotY(mec.q[2]);
+        p[3] = p[2] + R[2] * Eigen::Vector3d(0, 0, -leg.segments[2].length);
 
-        mec.m += leg.segments[k].mass * (Jv_com.transpose() * Jv_com) + Jw_com.transpose() * (I_base_k * Jw_com);
+        mec.foot.pos = p[3] + leg.origin_pos;
 
-        mec.g -= Jv_com.transpose() * (leg.segments[k].mass * gravity);
+        Eigen::Vector3d w[3] = {
+            Eigen::Vector3d::UnitX(),
+            R[0] * Eigen::Vector3d::UnitY(),
+            R[1] * Eigen::Vector3d::UnitY()
+        };
 
-        Eigen::Vector3d angular_inertia = I_base_k * alpha[k] + omega[k].cross(I_base_k * omega[k]);
+        mec.jacobian.col(0) = w[0].cross(p[3] - p[0]);
+        mec.jacobian.col(1) = w[1].cross(p[3] - p[1]);
+        mec.jacobian.col(2) = w[2].cross(p[3] - p[2]);
 
-        Eigen::Vector3d a_com_k = a_link[k] + alpha[k].cross(r_com) + omega[k].cross(omega[k].cross(r_com));
+        mec.foot.vel = mec.jacobian * mec.q_dot;
 
-        mec.c_qdot += Jv_com.transpose() * (leg.segments[k].mass * a_com_k) + Jw_com.transpose() * angular_inertia;
+        Eigen::Vector3d omega[3];
+
+        omega[0] =            w[0] * mec.q_dot[0];
+        omega[1] = omega[0] + w[1] * mec.q_dot[1];
+        omega[2] = omega[1] + w[2] * mec.q_dot[2];
+
+        Eigen::Vector3d w_dot[3];
+
+        w_dot[0] = Eigen::Vector3d::Zero();
+        w_dot[1] = omega[0].cross(w[1]);
+        w_dot[2] = omega[1].cross(w[2]);
+
+        Eigen::Vector3d p_dot[4] = {Eigen::Vector3d::Zero()};
+
+        for (uint32_t i = 0; i < 3; i++) p_dot[i+1] = p_dot[i] + omega[i].cross(p[i+1] - p[i]);
+
+        for (uint32_t i = 0; i < 3; i++) mec.jacobian_dot.col(i) = w_dot[i].cross(p[3] - p[i]) + w[i].cross(p_dot[3] - p_dot[i]);
+
+        mec.foot.acc = mec.jacobian_dot * mec.q_dot + mec.jacobian * mec.q_dotdot;
+
+        Eigen::Vector3d alpha[3] = {Eigen::Vector3d::Zero()};
+
+        alpha[1] = alpha[0] + w_dot[1] * mec.q_dot[1];
+        alpha[2] = alpha[1] + w_dot[2] * mec.q_dot[2];
+
+        Eigen::Vector3d a_link[4] = {Eigen::Vector3d::Zero()};
+
+        for (uint32_t k = 0; k < 3; k++)
+            a_link[k+1] = a_link[k] + alpha[k].cross(p[k+1] - p[k]) + omega[k].cross(omega[k].cross(p[k+1] - p[k]));
+        
+        mec.m.setZero(); mec.g.setZero(); mec.c_qdot.setZero();
+
+        for (uint32_t k = 0; k < 3; k++)
+        {
+            Eigen::Vector3d r_com = R[k] * leg.segments[k].com.translation();
+
+            Eigen::Matrix3d R_com = (R[k] * leg.segments[k].com.so3()).matrix();
+
+            Eigen::Matrix3d I_base_k = R_com * (leg.segments[k].inertia * R_com.transpose());
+
+            Eigen::Matrix3d Jv_com = Eigen::Matrix3d::Zero(), Jw_com = Eigen::Matrix3d::Zero();
+
+            for (uint32_t i = 0; i <= k; i++) Jv_com.col(i) = w[i].cross((p[k] + r_com) - p[i]);
+            for (uint32_t i = 0; i <= k; i++) Jw_com.col(i) = w[i];
+
+            mec.m += leg.segments[k].mass * (Jv_com.transpose() * Jv_com) + Jw_com.transpose() * (I_base_k * Jw_com);
+
+            mec.g -= Jv_com.transpose() * (leg.segments[k].mass * gravity);
+
+            Eigen::Vector3d angular_inertia = I_base_k * alpha[k] + omega[k].cross(I_base_k * omega[k]);
+
+            Eigen::Vector3d a_com_k = a_link[k] + alpha[k].cross(r_com) + omega[k].cross(omega[k].cross(r_com));
+
+            mec.c_qdot += Jv_com.transpose() * (leg.segments[k].mass * a_com_k) + Jw_com.transpose() * angular_inertia;
+        }
+
+        mec.m = 0.5 * (mec.m + mec.m.transpose());
     }
-
-    mec.m = 0.5 * (mec.m + mec.m.transpose());
 }
 
 double law_of_cosines_clamped(double l1, double l2, double b)
@@ -99,10 +102,9 @@ double law_of_cosines_clamped(double l1, double l2, double b)
     return acos(std::clamp((l1*l1 + l2*l2 - b*b)/(2*l1*l2), -1.0, 1.0));
 };
 
-joint_pd_values LegController::calculate_ref_ik_and_joint_pd_values(uint32_t leg_i, bool stance, LinearTrajectoryPoint& leg_ref)
+leg_joint_frame LegController::inverse_kinematics_bounded(uint32_t leg_i, LinearTrajectoryPoint& leg_ref)
 {
     auto& leg = cfg->legs[leg_i];
-    auto& mec  = mechanics[leg_i];
 
     Eigen::Vector3d target = leg_ref.pos - leg.origin_pos;
     if (leg_i%2) target.y() *= -1;
@@ -175,45 +177,61 @@ joint_pd_values LegController::calculate_ref_ik_and_joint_pd_values(uint32_t leg
             q_dotdot[i] = std::clamp(q_dotdot[i], -leg.segments[i].joint.dec_max, leg.segments[i].joint.dec_max);
     }
 
+    return {q, q_dot, q_dotdot};
+}
+
+joint_pd_values LegController::calc_from_ground_force(uint32_t leg_i, Eigen::Vector3d ground_force)
+{
     joint_pd_values values;
-    values.q_target = q;
-    values.q_dot_target = q_dot;
-    
-    if (stance)
-    {
-        values.kp = stance_kp.asDiagonal();
-        values.kd = stance_kd.asDiagonal();
-        values.ff_torque.setZero();
-    }
-    else
-    {
-        values.kp = mec.m * (natural_frequency * natural_frequency);
-        values.kd = mec.m * (2.0 * natural_frequency * damping_ratio);
-        values.ff_torque = mec.m * q_dotdot + mec.c_qdot + mec.q;
-    }
+    values.ff_torque = mechanics[leg_i].jacobian.transpose() * ground_force;
+
+    return values;
+}
+
+joint_pd_values LegController::calc_from_swing_cartesian_pd(uint32_t leg_i, LinearTrajectoryPoint& leg_ref)
+{
+    auto& mec  = mechanics[leg_i];
+
+    joint_pd_values values;
+
+    Eigen::Matrix3d lambda = (mec.jacobian * mec.m.inverse() * mec.jacobian.transpose()).inverse();
+
+    Eigen::Matrix3d Kp =   (natural_frequency * natural_frequency) * lambda;
+    Eigen::Matrix3d Kd = (2.0 * damping_ratio * natural_frequency) * lambda;
+
+    Eigen::Vector3d swing_force = Kp*(leg_ref.pos - mec.foot.pos) + Kd*(leg_ref.vel - mec.foot.vel) + lambda*(leg_ref.acc - mec.jacobian_dot * mec.q_dot);
+
+    values.ff_torque = mec.jacobian.transpose() * swing_force + mec.c_qdot + mec.g;
     
     return values;
 }
 
-Eigen::Vector3d LegController::calculate_cartesian_pd_torques(uint32_t leg_i, bool stance, LinearTrajectoryPoint& leg_ref, Eigen::Vector3d ground_force)
+joint_pd_values LegController::calc_for_swing_joint_pd(uint32_t leg_i, leg_joint_frame& leg_ref)
 {
-    auto& leg = cfg->legs[leg_i];
     auto& mec  = mechanics[leg_i];
 
-    Eigen::Matrix3d lambda = (mec.jacobian * mec.m.inverse() * mec.jacobian.transpose()).inverse();
+    joint_pd_values values;
+    values.q_target = leg_ref.q;
+    values.q_dot_target = leg_ref.q_dot;
 
-    if (!stance) {
-        Eigen::Matrix3d Kp =   (natural_frequency * natural_frequency) * lambda;
-        Eigen::Matrix3d Kd = (2.0 * damping_ratio * natural_frequency) * lambda;
-
-        ground_force = Kp*(leg_ref.pos - mec.foot.pos) + Kd*(leg_ref.vel - mec.foot.vel) + lambda*(leg_ref.acc - mec.foot.acc);
-    }
-    Eigen::Vector3d torque = mec.jacobian.transpose() * ground_force + mec.c_qdot + mec.g;
+    values.kp = mec.m * (natural_frequency * natural_frequency);
+    values.kd = mec.m * (2.0 * natural_frequency * damping_ratio);
+    values.ff_torque = mec.m * leg_ref.q_dotdot + mec.c_qdot + mec.q;
     
-    for (uint32_t i = 0; i < 3; i++) torque[i] = std::clamp(torque[i], -leg.segments[i].joint.torque_max, leg.segments[i].joint.torque_max);
-
-    return torque;
+    return values;
 }
+
+joint_pd_values LegController::calc_for_stance_joint_pd(uint32_t leg_i, leg_joint_frame& leg_ref)
+{
+    joint_pd_values values;
+    values.q_target = leg_ref.q;
+    values.q_dot_target = leg_ref.q_dot;
+
+    values.kp = stance_kp.asDiagonal();
+    values.kd = stance_kd.asDiagonal();
+
+    return values;
+} 
 
 bool LegController::create()
 {

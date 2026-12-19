@@ -3,6 +3,10 @@ __Central repository for our second quadruped robodog "Pluto"__
 
 ## READ MORE ON THE [WIKI](https://github.com/wggRobotic/Team-Docs/wiki/Pluto-%E2%80%93-Rescue-Quadruped)
 
+This repo contains all the software of pluto's walking system as well as a simulation in mujoco. Commands and debugging data are sent and available through ros2 topics.
+
+<img width="48%" src="media/rviz.png" /> <img width="48%" src="media/mujoco.png" />
+
 # Usage
 
 __ros2_robot_state_publisher__
@@ -46,18 +50,20 @@ Look into the dockerfile for how to install the dependecies
 - pybind11 `sudo pip3 install "pybind11[global]" --break-system-packages`
 
 ## Docker
-
+Build
 ```
 docker compose build
 ```
+and run
 ```
 docker compose run sim
 ```
+If you dont wanna change the launch flags in the `docker-compose.yaml`, you can also do
+```
+docker compose run sim python3 launch/sim.py
+```
+and add the flags you want.
 
 # Debugging
 This repo contains a `.vscode/launch.json` with GDB for the VSCode Debugger. 
 Start with F5 or in the debug section in the left sidebar.
-
-# Images
-
-<img width="48%" src="media/rviz.png" /> <img width="48%" src="media/mujoco.png" />

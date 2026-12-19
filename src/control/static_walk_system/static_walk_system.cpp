@@ -10,8 +10,6 @@ bool StaticWalkSystem::create()
 
     cmd_filter.create();
 
-    if (!trajectory_controller.create()) LOG_RETURN_FALSE("ERROR: Failed to create foot_trajectory_controller");
-
     gait_type = GaitType::STAND;
     gait_duration = 1.0;
 
@@ -27,6 +25,16 @@ bool StaticWalkSystem::create()
 std::array<joint_pd_values, 4> StaticWalkSystem::step(JointStates& js)
 {
     com->pub_joint_state(cfg, js);
+
+    std::array<leg_joint_frame, 4> leg_joint_frames;
+
+    for (uint32_t i = 0; i < 4; i++)
+    {
+        leg_joint_frames[i].q        = js.legs[i].pos;
+        leg_joint_frames[i].q_dot    = js.legs[i].vel;
+    }
+
+    leg_controller.update_mechanics(leg_joint_frames, imu.pose.so3().inverse() * Eigen::Vector3d(0.0, 0.0, -9.81));
 
     RobotCommand cmd = cmd_filter.filter_cmd(com->get_cmd());
     Sophus::SO3d cmd_orientation = Sophus::SO3d::rotY(cmd.pitch) * Sophus::SO3d::rotX(cmd.roll);
@@ -59,10 +67,6 @@ std::array<joint_pd_values, 4> StaticWalkSystem::step(JointStates& js)
         is_stance[leg_i] = gait_times[leg_i] < (1.0 - swing_lengths[gait_type_new]) * gait_duration;
         contact_trusts[leg_i] = (is_stance[leg_i] ? 1.0 : 0.0);
 
-        leg_joint_frame jf; jf.q = js.legs[leg_i].pos; jf.q_dot = js.legs[leg_i].vel; jf.q_dotdot.setZero();
-
-        leg_controller.update_mechanics(leg_i, jf, imu.pose.so3().inverse() * Eigen::Vector3d(0.0, 0.0, -9.81));
-
         current_foot_states[leg_i].pos = leg_controller.mechanics[leg_i].foot.pos;
         current_foot_states[leg_i].vel = leg_controller.mechanics[leg_i].foot.vel;
 
@@ -73,7 +77,10 @@ std::array<joint_pd_values, 4> StaticWalkSystem::step(JointStates& js)
         ref_foot_states[leg_i].vel = cmd_orientation.inverse() * ref_foot_states[leg_i].vel;
         ref_foot_states[leg_i].acc = cmd_orientation.inverse() * ref_foot_states[leg_i].acc;
 
-        pd_values[leg_i] = leg_controller.calculate_ref_ik_and_joint_pd_values(leg_i, is_stance[leg_i] || always_stance_pd, ref_foot_states[leg_i]);
+        leg_joint_frame jf_ref = leg_controller.inverse_kinematics_bounded(leg_i, ref_foot_states[leg_i]);
+
+        if (is_stance[leg_i] || always_stance_pd) pd_values[leg_i] = leg_controller.calc_for_stance_joint_pd(leg_i, jf_ref);
+        else pd_values[leg_i] = leg_controller.calc_for_swing_joint_pd(leg_i, jf_ref);
     }
 
     TrajectoryPoint estimated_state = state_estimator.estimate_state(imu, leg_controller.mechanics, contact_trusts, js.time);

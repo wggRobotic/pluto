@@ -211,7 +211,6 @@ public:
     {
         if (!init()) return;
 
-        double pos_mode = parameter("sim.pos_mode").asBool().get(false);
         bool start_paused = parameter("sim.start_paused").asBool().get(false);
         double start_speed = parameter("sim.start_speed").asDouble().get(1.0);
 
