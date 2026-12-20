@@ -1,11 +1,24 @@
 #include "mpc_controller.hpp"
 
+#include <qpOASES.hpp>
+
+static_assert(std::is_same_v<qpOASES::real_t, double>, "qpOASES::real_t IS NOT double");
+
+const double G_ACCEL = 9.81;
+
+using Vector13 = Eigen::Vector<double, 13>;
+using Matrix13 = Eigen::Matrix<double, 13, 13>;
+using Matrix13x12 = Eigen::Matrix<double, 13, 12>;
+using MatrixXdRM = Eigen::Matrix<double, Eigen::Dynamic, Eigen::Dynamic, Eigen::RowMajor>;
+
 bool MPCController::create()
 {
-    robot_f_range = parameter("mpc.robot.f_range").asDoubleArray().get({0.0, 300.0});
+    robot_f_range = parameter("mpc.robot.f_range").asDoubleArray().get({});
+    if (robot_f_range.size() < 2) robot_f_range = {0.0, 300.0};
     robot_mu      = parameter("mpc.robot.mu")     .asDouble()     .get(0.6);
     mpc_max_iter  = parameter("mpc.max_iter")     .asInt()        .get(100);
     mpc_alpha     = parameter("mpc.alpha")        .asDouble()     .get(0.0001);
+    debug_log     = parameter("mpc.debug_log")    .asBool()       .get(false);
 
     // Q-Matrix diagonal weights Θ(3), P(3), ω(3), v(3), g(1)
     auto Q_weights_vec = parameter("mpc.Q_weights").asDoubleArray().getStrict();
@@ -14,11 +27,6 @@ bool MPCController::create()
     if (Q_weights_vec->size() != 13) LOG_RETURN_FALSE("parameter mpc.Q_weights.size (%zu) is not 13", Q_weights_vec->size());
     q_weights = Eigen::Map<Vector13>(Q_weights_vec->data());
     
-    qp_options.setToMPC();
-    qp_options.printLevel = (parameter("mpc.debug_log").asBool().get(false) ? qpOASES::PL_DEBUG_ITER : qpOASES::PL_NONE);
-    qp_options.enableRegularisation = qpOASES::BT_TRUE;  // DEBUG: Enable for stability
-    qp_options.enableFlippingBounds = qpOASES::BT_FALSE;
-
     return true;
 }
 
@@ -34,12 +42,13 @@ Eigen::Vector3d quat_to_rpy(const Eigen::Quaterniond& q)
 
 std::array<Eigen::Vector3d, 4> MPCController::calculate_ground_forces(
     const std::array<Eigen::Vector3d, 4>& foot_positions, const std::array<LegPhaseTarget, 4>& phase_targets,
-    const std::vector<TrajectoryPoint>& traj, double dt, double time
+    const std::vector<TrajectoryPoint>& traj, double dt, double time, uint32_t& iterations_took
 )
 {
     std::array<Eigen::Vector3d, 4> forces = {Eigen::Vector3d::Zero(), Eigen::Vector3d::Zero(), Eigen::Vector3d::Zero(), Eigen::Vector3d::Zero()};
     if (traj.size() <= 1) return forces;
     uint32_t step_N = traj.size() - 1;
+    iterations_took = 0;
 
     std::vector<Eigen::Vector3d> rpy(step_N + 1);
     for (uint32_t i = 0; i <= step_N; i++) rpy[i] = quat_to_rpy(traj[i].pose.so3().unit_quaternion());
@@ -131,6 +140,12 @@ std::array<Eigen::Vector3d, 4> MPCController::calculate_ground_forces(
         r += 4;
     }
 
+    qpOASES::Options qp_options;
+    qp_options.setToMPC();
+    qp_options.printLevel = (debug_log ? qpOASES::PL_DEBUG_ITER : qpOASES::PL_NONE);
+    qp_options.enableRegularisation = qpOASES::BT_TRUE;
+    qp_options.enableFlippingBounds = qpOASES::BT_FALSE;
+
     qpOASES::QProblem qp_solver(nV, nC); qp_solver.setOptions(qp_options);
     qpOASES::int_t nWSR = mpc_max_iter;
     qpOASES::returnValue status = qp_solver.init(H.data(), g.data(), A.data(), lb.data(), ub.data(), lbA.data(), ubA.data(), nWSR, NULL, NULL, NULL, NULL, NULL, NULL);
@@ -139,7 +154,8 @@ std::array<Eigen::Vector3d, 4> MPCController::calculate_ground_forces(
     if (status == qpOASES::SUCCESSFUL_RETURN || status == qpOASES::RET_MAX_NWSR_REACHED) qp_solver.getPrimalSolution(solution.data());
     else { Log("ERROR: QP failed! Status: %d - %s", (int32_t)status, qpOASES::MessageHandling::getErrorCodeMessage(status)); return forces; }
 
-    for (uint32_t l = 0; l < 4; l++) if (col[0][l] >= 0) forces[l] = -solution.segment<3>(col[0][l]);
+    for (uint32_t l = 0; l < 4; l++) if (col[0][l] >= 0) forces[l] = solution.segment<3>(col[0][l]);
+    iterations_took = nWSR;
 
     return forces;
 }

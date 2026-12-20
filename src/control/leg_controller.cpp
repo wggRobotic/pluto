@@ -183,7 +183,7 @@ leg_joint_frame LegController::inverse_kinematics_bounded(uint32_t leg_i, Linear
 joint_pd_values LegController::calc_from_ground_force(uint32_t leg_i, Eigen::Vector3d ground_force)
 {
     joint_pd_values values;
-    values.ff_torque = mechanics[leg_i].jacobian.transpose() * ground_force;
+    values.ff_torque = mechanics[leg_i].jacobian.transpose() * (-ground_force);
 
     return values;
 }

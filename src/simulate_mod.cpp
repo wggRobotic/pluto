@@ -740,7 +740,7 @@ void UpdateInfoText(mj::SimulateMod*  sim,
   // prepare info text
   mju::strcpy_arr(title, "Time\nSize\nCPU\nSolver   \nFPS\nMemory");
   mju::sprintf_arr(content,
-                   "%-9.3f\n%d  (%d con)\n%.3f\n%.1f  (%d it)\n%s\n%.1f%% of %s",
+                   "%-9.5f\n%d  (%d con)\n%.3f\n%.1f  (%d it)\n%s\n%.1f%% of %s",
                    d->time,
                    d->nefc,
                    d->ncon,
@@ -2960,17 +2960,12 @@ void SimulateMod::Render() {
 
   // make realtime overlay label
   char rtlabel[30] = {'\0'};
-  if (desiredRealtime != 100.0 || misaligned) {
+  {
     // print desired realtime
     int labelsize = std::snprintf(rtlabel, sizeof(rtlabel), "%g%%", desiredRealtime);
 
     // if misaligned, append to label
-    if (misaligned) {
-      std::snprintf(rtlabel + labelsize,
-                    sizeof(rtlabel) - labelsize,
-                    " (%-4.1f%%)",
-                    actualRealtime);
-    }
+    std::snprintf(rtlabel + labelsize, sizeof(rtlabel) - labelsize, " (%-4.1f%%)", actualRealtime);
   }
 
   // show real-time overlay

@@ -13,7 +13,7 @@ public:
 
     virtual void pub_gait_times(std::array<double, 4>& times) {}
     virtual void pub_trajectories(std::array<LinearTrajectoryPoint, 4>& targets, std::array<LinearTrajectoryPoint, 4>& currents, double time) {}
-    virtual void pub_mpc_ground_forces(std::array<Eigen::Vector3d, 4>& forces, double time) {}
+    virtual void pub_mpc_data(std::array<Eigen::Vector3d, 4>& forces, uint32_t iteration_count, double frame_duration, double time) {}
     virtual void pub_pd_values(std::array<joint_pd_values, 4>& pd_values, double time) {}
     virtual void pub_joint_state(RobotConfig& cfg, JointStates& js) {}
     virtual void pub_tf(Sophus::SE3d& pose, const std::string& parent, const std::string& child) {}

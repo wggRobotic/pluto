@@ -27,28 +27,6 @@ python3 launch/sim.py
 
 # Setup
 
-## Native
-
-In the root folder of this repo, run the build script for release build
-```
-. build.sh
-```
-or for debug build
-```
-. build.sh -debug
-```
-
-### Dependencies
-Look into the dockerfile for how to install the dependecies
-
-- Eigen3 `sudo apt install -y libeigen3-dev libopencv-dev`
-- https://github.com/strasdat/Sophus.git
-- https://github.com/ros/urdfdom_headers
-- https://github.com/ros/urdfdom
-- https://github.com/google-deepmind/mujoco
-- https://github.com/coin-or/qpOASES.git
-- pybind11 `sudo pip3 install "pybind11[global]" --break-system-packages`
-
 ## Docker
 Build
 ```
@@ -64,6 +42,40 @@ docker compose run sim python3 launch/sim.py
 ```
 and add the flags you want.
 
-# Debugging
+## Native
+
+In the root folder of this repo, run the build script for release build
+```
+. build.sh
+```
+or for debug build
+```
+. build.sh -debug
+```
+
+### Dependencies
+Look into the dockerfile for how to install the dependecies
+
+- Eigen3 `sudo apt install -y libeigen3-dev`
+- https://github.com/strasdat/Sophus.git
+- https://github.com/ros/urdfdom_headers
+- https://github.com/ros/urdfdom
+- https://github.com/google-deepmind/mujoco
+- https://github.com/coin-or/qpOASES.git
+- pybind11 `sudo pip3 install "pybind11[global]" --break-system-packages`
+
+Unfortunately, ROS2 ships with an old, incomplete version of the urdfdom headers and libraries, which is why it needs to be installed seperatly. Since they're (most likely, depending on how you installed ros) already installed systemwide, it is recommended to install first `urdfdom_headers` and then `urdfdom` into a custom install destination and not systemwide, such as e.g. `~/home/lib/urdfdom/install`.
+Make sure to add the paths to the FRONT of your cmake environment so its discovered before the ros version, in this case
+```
+export CMAKE_PREFIX_PATH="$HOME/lib/urdfdom_headers/install:$HOME/lib/urdfdom/install:$CMAKE_PREFIX_PATH"
+```
+If you sourced wrong before building this project for the first time, you may run into include or linking errors. In that case, delete the build directory and start a fresh build.
+
+## Debugging
 This repo contains a `.vscode/launch.json` with GDB for the VSCode Debugger. 
 Start with F5 or in the debug section in the left sidebar.
+
+# Robot model
+<div align="center">
+<img width="60%" src="media/urdf_tree.drawio.png" />
+<div\>

@@ -16,7 +16,10 @@
     <material name="grid" texture="grid" texrepeat="8 8" texuniform="true" reflectance="0.06"/>
   </asset>
 
-  <visual> <quality shadowsize="1"/> </visual>
+  <visual>
+    <quality shadowsize="1"/>
+    <global fovy="60"/>
+  </visual>
 
   <worldbody>
     <geom
@@ -47,15 +50,15 @@
       <geom size="0.0225 0.01 0.0375"  pos="-0.1305 0 0" type="box" rgba="0.8 0.5 0.0 1.0"/>
       <geom size="0.0175 0.057 0.0375" pos="-0.1705 0 0" type="box" rgba="0.8 0.5 0.0 1.0"/>
       
-      <body name="FL_hip_link" pos="0.12675 0.032 0">
+      <body name="FL_hip_segment" pos="0.12675 0.032 0">
         <inertial pos="0 0.01624 0" quat="0.5 0.5 -0.5 0.5" mass="0.9" diaginertia="0.000313765 0.000283663 0.000180835"/>
         <joint name="FL_hip_joint" range="-1 1" actuatorfrcrange="-10 10" axis="1 0 0"/>
         <geom size="0.01875 0.02635 0.01585" pos="0 0.01624 0" type="box" rgba="0.6 0.6 0.6 1.0"/>
-        <body name="FL_thigh_link" pos="0 0.06109 0">
+        <body name="FL_thigh_segment" pos="0 0.06109 0">
           <inertial pos="0 0 -0.01759" mass="0.2" diaginertia="7.39693e-05 6.58542e-05 3.75182e-05"/>
           <joint name="FL_shoulder_joint" range="-2.5 2.5" actuatorfrcrange="-10 10" axis="0 1 0"/>
           <geom size="0.01485 0.0185 0.0277" pos="0 0 -0.01759" type="box" rgba="0.6 0.6 0.6 1.0"/>
-          <body name="FL_shin_link" pos="0 0 -0.10518">
+          <body name="FL_shin_segment" pos="0 0 -0.10518">
             <inertial pos="0 0 -0.053" mass="0.1" diaginertia="0.00010417 0.00010417 6.67e-06"/>
             <joint name="FL_knee_joint" range="-2.5 -0.1" actuatorfrcrange="-10 10" axis="0 1 0"/>
             <geom size="0.01 0.01 0.055" pos="0 0 -0.053" type="box" rgba="0.6 0.6 0.6 1.0"/>
@@ -65,15 +68,15 @@
           </body>
         </body>
       </body>
-      <body name="FR_hip_link" pos="0.12675 -0.032 0">
+      <body name="FR_hip_segment" pos="0.12675 -0.032 0">
         <inertial pos="0 -0.01624 0" quat="0.5 0.5 -0.5 0.5" mass="0.9" diaginertia="0.000313765 0.000283663 0.000180835"/>
         <joint name="FR_hip_joint" range="-1 1" actuatorfrcrange="-10 10" axis="1 0 0"/>
         <geom size="0.01875 0.02635 0.01585" pos="0 -0.01624 0" type="box" rgba="0.6 0.6 0.6 1.0"/>
-        <body name="FR_thigh_link" pos="0 -0.06109 0">
+        <body name="FR_thigh_segment" pos="0 -0.06109 0">
           <inertial pos="0 0 -0.01759" mass="0.2" diaginertia="7.39693e-05 6.58542e-05 3.75182e-05"/>
           <joint name="FR_shoulder_joint" range="-2.5 2.5" actuatorfrcrange="-10 10" axis="0 1 0"/>
           <geom size="0.01485 0.0185 0.0277" pos="0 0 -0.01759" type="box" rgba="0.6 0.6 0.6 1.0"/>
-          <body name="FR_shin_link" pos="0 0 -0.10518">
+          <body name="FR_shin_segment" pos="0 0 -0.10518">
             <inertial pos="0 0 -0.053" mass="0.1" diaginertia="0.00010417 0.00010417 6.67e-06"/>
             <joint name="FR_knee_joint" range="-2.5 -0.1" actuatorfrcrange="-10 10" axis="0 1 0"/>
             <geom size="0.01 0.01 0.055" pos="0 0 -0.053" type="box" rgba="0.6 0.6 0.6 1.0"/>
@@ -83,15 +86,15 @@
           </body>
         </body>
       </body>
-      <body name="BL_hip_link" pos="-0.12675 0.032 0">
+      <body name="BL_hip_segment" pos="-0.12675 0.032 0">
         <inertial pos="0 0.01624 0" quat="0.5 0.5 -0.5 0.5" mass="0.9" diaginertia="0.000313765 0.000283663 0.000180835"/>
         <joint name="BL_hip_joint" range="-1 1" actuatorfrcrange="-10 10" axis="1 0 0"/>
         <geom size="0.01875 0.02635 0.01585" pos="0 0.01624 0" type="box" rgba="0.6 0.6 0.6 1.0"/>
-        <body name="BL_thigh_link" pos="0 0.06109 0">
+        <body name="BL_thigh_segment" pos="0 0.06109 0">
           <inertial pos="0 0 -0.01759" mass="0.2" diaginertia="7.39693e-05 6.58542e-05 3.75182e-05"/>
           <joint name="BL_shoulder_joint" range="-2.5 2.5" actuatorfrcrange="-10 10" axis="0 1 0"/>
           <geom size="0.01485 0.0185 0.0277" pos="0 0 -0.01759" type="box" rgba="0.6 0.6 0.6 1.0"/>
-          <body name="BL_shin_link" pos="0 0 -0.10518">
+          <body name="BL_shin_segment" pos="0 0 -0.10518">
             <inertial pos="0 0 -0.053" mass="0.1" diaginertia="0.00010417 0.00010417 6.67e-06"/>
             <joint name="BL_knee_joint" range="-2.5 -0.1" actuatorfrcrange="-10 10" axis="0 1 0"/>
             <geom size="0.01 0.01 0.055" pos="0 0 -0.053" type="box" rgba="0.6 0.6 0.6 1.0"/>
@@ -101,15 +104,15 @@
           </body>
         </body>
       </body>
-      <body name="BR_hip_link" pos="-0.12675 -0.032 0">
+      <body name="BR_hip_segment" pos="-0.12675 -0.032 0">
         <inertial pos="0 -0.01624 0" quat="0.5 0.5 -0.5 0.5" mass="0.9" diaginertia="0.000313765 0.000283663 0.000180835"/>
         <joint name="BR_hip_joint" range="-1 1" actuatorfrcrange="-10 10" axis="1 0 0"/>
         <geom size="0.01875 0.02635 0.01585" pos="0 -0.01624 0" type="box" rgba="0.6 0.6 0.6 1.0"/>
-        <body name="BR_thigh_link" pos="0 -0.06109 0">
+        <body name="BR_thigh_segment" pos="0 -0.06109 0">
           <inertial pos="0 0 -0.01759" mass="0.2" diaginertia="7.39693e-05 6.58542e-05 3.75182e-05"/>
           <joint name="BR_shoulder_joint" range="-2.5 2.5" actuatorfrcrange="-10 10" axis="0 1 0"/>
           <geom size="0.01485 0.0185 0.0277" pos="0 0 -0.01759" type="box" rgba="0.6 0.6 0.6 1.0"/>
-          <body name="BR_shin_link" pos="0 0 -0.10518">
+          <body name="BR_shin_segment" pos="0 0 -0.10518">
             <inertial pos="0 0 -0.053" mass="0.1" diaginertia="0.00010417 0.00010417 6.67e-06"/>
             <joint name="BR_knee_joint" range="-2.5 -0.1" actuatorfrcrange="-10 10" axis="0 1 0"/>
             <geom size="0.01 0.01 0.055" pos="0 0 -0.053" type="box" rgba="0.6 0.6 0.6 1.0"/>

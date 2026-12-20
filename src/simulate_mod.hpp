@@ -250,11 +250,14 @@ class SimulateMod {
   // logarithmically spaced real-time slow-down coefficients (percent)
   // clang-format off
   static constexpr float percentRealTime[] = {
-      100, 80, 63,  50,  40, 32,  25,  20, 16,  13,
-      10,  8,  6.3, 5.0, 4,  3.2, 2.5, 2,  1.6, 1.3,
-      1,  .8, .63, .5,  .4, .32, .25, .2, .16, .13,
-     .1
+    1000.0, 800.0, 630.00, 500.0, 400.0, 320.0, 250.0, 200.0, 160.0, 130.0,
+    100.00, 80.00, 63.00, 50.00, 40.00, 32.00, 25.00, 20.00, 16.00, 13.00,
+    10.00, 8.00, 6.30, 5.00, 4.00, 3.20, 2.50, 2.00,  1.60,      1.30,
+     1.00,  .80,  .63,  .50,  .40,  .32,  .25,  .20,   .16,       .13,
+      .10
   };
+
+  static const uint32_t percentRealTime_normal_index = 10;
   // clang-format on
 
   // control noise

@@ -63,10 +63,15 @@ void DynamicWalkSystem::copy_from_mpc()
 
 void DynamicWalkSystem::run_mpc()
 {
+    double start_time = common::get_monotonic_time();
+    uint32_t iterations_took = 0;
+
     mpc_frame.ground_forces = mpc_controller.calculate_ground_forces(
         mpc_frame.foot_positions, mpc_frame.phase_targets,
-        mpc_frame.planned_robot_trajectory, robot_trajectory_dt, mpc_frame.time
+        mpc_frame.planned_robot_trajectory, robot_trajectory_dt, mpc_frame.time, iterations_took
     );
+
+    com->pub_mpc_data(mpc_frame.ground_forces, iterations_took, common::get_monotonic_time() - start_time, mpc_frame.time);
 }
 
 std::array<joint_pd_values, 4> DynamicWalkSystem::step(JointStates& js)
@@ -105,20 +110,6 @@ std::array<joint_pd_values, 4> DynamicWalkSystem::step(JointStates& js)
     for (uint32_t i = 0; i < 4; i++) contact_trusts[i] = (gait_scheduler.legs[i].phase.stance ? 1.0 : 0.0);
 
     TrajectoryPoint estimated_state = state_estimator.estimate_state(imu, leg_controller.mechanics, contact_trusts, js.time);
-    
-    double stance_foot_count = 0; Eigen::Vector3d stance_foot_sum(0, 0,0);
-    for (uint32_t i = 0; i < 4; i++)
-    {
-        frame.current_foot_states[i].pos = imu.pose.so3() * leg_controller.mechanics[i].foot.pos + Eigen::Vector3d(0,0, -cfg.legs[i].foot_radius + estimated_state.pose.translation().z());
-        frame.current_foot_states[i].vel = imu.pose.so3() * leg_controller.mechanics[i].foot.vel;
-        frame.current_foot_states[i].acc = imu.pose.so3() * leg_controller.mechanics[i].foot.acc;
-
-        if (gait_scheduler.legs[i].phase.stance)
-        {
-            stance_foot_count += 1.0;
-            stance_foot_sum += frame.current_foot_states[i].pos;
-        }
-    }
 
     TrajectoryPoint aligned_state; Sophus::SE3d estimate_to_aligned_pose;
     aligned_state.pose.translation().z() = estimated_state.pose.translation().z();
@@ -136,6 +127,20 @@ std::array<joint_pd_values, 4> DynamicWalkSystem::step(JointStates& js)
     estimate_to_aligned_pose.so3() = Sophus::SO3d::rotZ(rpy[2]);
     aligned_state.lin_vel = estimate_to_aligned_pose.so3().inverse() * estimated_state.lin_vel;
     aligned_state.ang_vel = estimate_to_aligned_pose.so3().inverse() * estimated_state.ang_vel;
+
+    double stance_foot_count = 0; Eigen::Vector3d stance_foot_sum(0, 0,0);
+    for (uint32_t i = 0; i < 4; i++)
+    {
+        frame.current_foot_states[i].pos = aligned_state.pose.so3() * leg_controller.mechanics[i].foot.pos + Eigen::Vector3d(0,0, -cfg.legs[i].foot_radius + estimated_state.pose.translation().z());
+        frame.current_foot_states[i].vel = aligned_state.pose.so3() * leg_controller.mechanics[i].foot.vel;
+        frame.current_foot_states[i].acc = aligned_state.pose.so3() * leg_controller.mechanics[i].foot.acc;
+
+        if (gait_scheduler.legs[i].phase.stance)
+        {
+            stance_foot_count += 1.0;
+            stance_foot_sum += frame.current_foot_states[i].pos;
+        }
+    }
 
     TrajectoryPoint rel_current_state = aligned_state;
     rel_current_state.pose.translation().x() = -stance_foot_sum.x() / stance_foot_count;
@@ -159,16 +164,16 @@ std::array<joint_pd_values, 4> DynamicWalkSystem::step(JointStates& js)
 
         if (frame.phase_targets[i].stance = gait_scheduler.legs[i].phase.stance)
         {
-            pd_values[i] = leg_controller.calc_from_ground_force(i, frame.ground_forces[i]);
+            pd_values[i] = leg_controller.calc_from_ground_force(i, aligned_state.pose.so3().inverse() * frame.ground_forces[i]);
         }
         else
         {
             frame.ref_foot_states[i] = swing_controller.eval(js.time, i);
 
             LinearTrajectoryPoint ref_foot_state_robot;
-            ref_foot_state_robot.pos = imu.pose.so3().inverse() * (frame.ref_foot_states[i].pos - Eigen::Vector3d(0,0, -cfg.legs[i].foot_radius + estimated_state.pose.translation().z()));
-            ref_foot_state_robot.vel = imu.pose.so3().inverse() * frame.ref_foot_states[i].vel;
-            ref_foot_state_robot.acc = imu.pose.so3().inverse() * frame.ref_foot_states[i].acc;
+            ref_foot_state_robot.pos = aligned_state.pose.so3().inverse() * (frame.ref_foot_states[i].pos - Eigen::Vector3d(0,0, -cfg.legs[i].foot_radius + estimated_state.pose.translation().z()));
+            ref_foot_state_robot.vel = aligned_state.pose.so3().inverse() * frame.ref_foot_states[i].vel;
+            ref_foot_state_robot.acc = aligned_state.pose.so3().inverse() * frame.ref_foot_states[i].acc;
 
             leg_joint_frame jf_ref = leg_controller.inverse_kinematics_bounded(i, ref_foot_state_robot);
             pd_values[i] = leg_controller.calc_for_swing_joint_pd(i,jf_ref);
@@ -181,7 +186,7 @@ std::array<joint_pd_values, 4> DynamicWalkSystem::step(JointStates& js)
 
     com->pub_tf(aligned_state.pose, "base_link", "chassis");
     com->pub_tf(estimate_to_aligned_pose, "world_estimate", "base_link");
-    com->pub_mpc_ground_forces(frame.ground_forces, js.time);
+    
     frame.last_js = js;
 
     return pd_values;

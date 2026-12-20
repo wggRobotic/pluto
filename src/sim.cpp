@@ -48,7 +48,8 @@ public:
 
     double imu_dt, imu_timer, dt;
     uint32_t read_to_write_steps, post_write_steps, period_steps, step_counter;
-    uint32_t per_frame_steps, per_click_steps, mpc_rate, mpc_rate_counter;
+    uint32_t mpc_rate, mpc_rate_counter;
+    double sim_time_per_frame, sim_time_per_click, sim_time_passed;
 
     TrajectoryPoint imu_data;
 
@@ -136,10 +137,10 @@ public:
         dt =           parameter("sim.dt")           .asDouble().get(0.001);
         mpc_rate =     parameter("sim.mpc_rate")     .asInt()   .get(3);
 
-        read_to_write_steps = parameter("sim.steps.read_to_write").asInt().get(5);
-        post_write_steps =    parameter("sim.steps.post_write")   .asInt().get(5);
-        per_frame_steps =     parameter("sim.steps.per_frame")    .asInt().get(2);
-        per_click_steps =     parameter("sim.steps.per_click")    .asInt().get(2);
+        read_to_write_steps = parameter("sim.steps_read_to_write").asInt().get(5);
+        post_write_steps =    parameter("sim.steps_post_write")   .asInt().get(5);
+        sim_time_per_frame =  parameter("sim.time_per_frame")    .asDouble().get(0.1);
+        sim_time_per_click =  parameter("sim.time_per_click")    .asDouble().get(0.01);
 
         period_steps = read_to_write_steps + post_write_steps;
 
@@ -212,13 +213,15 @@ public:
         if (!init()) return;
 
         bool start_paused = parameter("sim.start_paused").asBool().get(false);
-        double start_speed = parameter("sim.start_speed").asDouble().get(1.0);
+        m->vis.global.realtime = parameter("sim.start_speed").asDouble().get(1.0);
+        double slowdown_measure_time = parameter("slowdown_measure_time").asDouble().get(0.4);
 
         gui_thread = std::thread([this](bool start_paused){
             mjv_defaultCamera(&cam); mjv_defaultOption(&opt); mjv_defaultPerturb(&pert);
 
             sim = std::make_unique<mj::SimulateMod>(std::make_unique<mj::GlfwAdapter>(), &cam, &opt, &pert, false);
             sim->ui1_enable = false;
+            sim->info = 1;
             sim->run = (start_paused ? 0 : 1);
 
             sim_created.store(true);
@@ -229,14 +232,14 @@ public:
 
         signal(SIGINT, handle_sigint);
 
-        double last_time = -1;
+        double last_time = -1, measured_slowdown, last_measured_slowdown_gui_update_time = -1;
 
         while (sim->exitrequest.load() != 2 && interrupt.load() == 0)
         {
             sim->droploadrequest.exchange(0); sim->uiloadrequest.exchange(0);
 
             sim->mtx.lock();
-            double sleep_time = -1;
+            double sleep_time = 0.001;
 
             m->opt.timestep = dt;
 
@@ -257,14 +260,10 @@ public:
                     mpc_rate_counter = 0;
                     step_counter = 0;
                     imu_timer = imu_dt;
+                    sim_time_passed = 0.0;
 
-                    uint32_t speed_index = 0;
-                    for (uint32_t i = 0; i < sizeof(sim->percentRealTime) / sizeof(sim->percentRealTime[0]); i++)
-                        if (std::abs(start_speed - sim->percentRealTime[i]/100.0) < std::abs(start_speed - sim->percentRealTime[speed_index]/100.0))
-                            speed_index = i;
-
-                    sim->real_time_index = speed_index;
-                    sim->speed_changed = true;
+                    measured_slowdown = 100.0 / sim->percentRealTime[sim->real_time_index];
+                    sim->measured_slowdown = measured_slowdown;
 
                     for (uint32_t i = 0; i < 4; i++)
                     {
@@ -277,18 +276,46 @@ public:
                 }
             }
 
+            if (sim->speed_changed)
+            {
+                measured_slowdown = 100.0 / sim->percentRealTime[sim->real_time_index];
+                sim->measured_slowdown = measured_slowdown;
+                sim->speed_changed = false;
+            }
+
             if (sim->run)
             {
-                for (uint32_t i = 0; i < per_frame_steps; i++) step();
+                sim_time_passed += sim_time_per_frame * sim->percentRealTime[sim->real_time_index] / 100.0;
+                uint32_t steps = 0;
+                for (;d->time + dt <= sim_time_passed; steps++) step();
 
                 double this_time = common::get_monotonic_time();
                 if (last_time < 0.0) last_time = this_time;
 
                 double delta = this_time - last_time;
-                double period_length = per_frame_steps * dt * 100.0 / sim->percentRealTime[sim->real_time_index];
+                double period_length = steps * dt * 100.0 / sim->percentRealTime[sim->real_time_index];
+                double frame_measured_slowdown;
 
-                if (delta < period_length) {sleep_time = period_length - delta; last_time += period_length;}
-                else last_time = this_time;
+                if (delta < period_length)
+                {
+                    sleep_time = period_length - delta;
+                    last_time += period_length;
+                    frame_measured_slowdown = 100.0 / sim->percentRealTime[sim->real_time_index];
+                }
+                else
+                {
+                    last_time = this_time;
+                    frame_measured_slowdown = delta / (steps * dt);
+                }
+
+                double low_pass_alpha = std::min(delta / slowdown_measure_time, 1.0);
+                measured_slowdown = low_pass_alpha * frame_measured_slowdown + (1 - low_pass_alpha) * measured_slowdown;
+
+                while (this_time >= last_measured_slowdown_gui_update_time + slowdown_measure_time)
+                {
+                    sim->measured_slowdown = measured_slowdown;
+                    last_measured_slowdown_gui_update_time += slowdown_measure_time;
+                }
             }
             else
             {
@@ -296,13 +323,18 @@ public:
 
                 if (sim->steprequest.load() == 1)
                 {
-                    for (uint32_t i = 0; i < per_click_steps; i++) step();
+                    measured_slowdown = 100.0 / sim->percentRealTime[sim->real_time_index];
+                    sim->measured_slowdown = measured_slowdown;
+
+                    sim_time_passed += sim_time_per_click * sim->percentRealTime[sim->real_time_index] / 100.0;
+                    while (d->time + dt <= sim_time_passed) step();
+                    
                     sim->steprequest.store(2);
                 }
             }
 
             sim->mtx.unlock();
-            if (sleep_time > 0.0) common::sleep(sleep_time);
+            common::sleep(sleep_time);
         }
 
         sim->exitrequest.store(1);

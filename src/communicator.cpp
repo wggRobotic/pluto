@@ -3,6 +3,7 @@
 #include <rclcpp/rclcpp.hpp>
 #include <std_msgs/msg/string.hpp>
 #include <std_msgs/msg/float64.hpp>
+#include <std_msgs/msg/int32.hpp>
 #include <std_msgs/msg/float64_multi_array.hpp>
 #include <sensor_msgs/msg/joint_state.hpp>
 #include <geometry_msgs/msg/twist_stamped.hpp>
@@ -64,8 +65,10 @@ public:
             target_trajectories_msg.points[i].accelerations.resize(1); current_trajectories_msg.points[i].accelerations.resize(1);
         }
         
-        mpc_ground_forces_pub      = node->create_publisher<geometry_msgs::msg::PoseArray>("debug/mpc_ground_forces", 1);
-        mpc_ground_forces_msg.poses.resize(4);
+        mpc.iteration_count_pub = node->create_publisher<std_msgs::msg::Int32>         ("debug/mpc/iteration_count",  1);
+        mpc.frame_duration_pub  = node->create_publisher<std_msgs::msg::Float64>       ("debug/mpc/frame_duration",   1);
+        mpc.ground_forces_pub   = node->create_publisher<geometry_msgs::msg::PoseArray>("debug/mpc/ground_forces",    1);
+        mpc.ground_forces_msg.poses.resize(4);
 
         pdff.pos_pub       = node->create_publisher<std_msgs::msg::Float64MultiArray>("debug/joint_control/positions", 1);
         pdff.vel_pub       = node->create_publisher<std_msgs::msg::Float64MultiArray>("debug/joint_control/velocities", 1);
@@ -111,8 +114,16 @@ public:
     rclcpp::Publisher<trajectory_msgs::msg::MultiDOFJointTrajectory>::SharedPtr target_trajectories_pub, current_trajectories_pub;
     trajectory_msgs::msg::MultiDOFJointTrajectory target_trajectories_msg, current_trajectories_msg;
 
-    rclcpp::Publisher<geometry_msgs::msg::PoseArray>::SharedPtr mpc_ground_forces_pub;
-    geometry_msgs::msg::PoseArray mpc_ground_forces_msg;
+    struct
+    {
+        rclcpp::Publisher<geometry_msgs::msg::PoseArray>::SharedPtr ground_forces_pub;
+        rclcpp::Publisher<std_msgs::msg::Int32>::SharedPtr iteration_count_pub;
+        rclcpp::Publisher<std_msgs::msg::Float64>::SharedPtr frame_duration_pub;
+
+        geometry_msgs::msg::PoseArray ground_forces_msg;
+        std_msgs::msg::Int32 iteration_count_msg;
+        std_msgs::msg::Float64 frame_duration_msg;
+    } mpc;
 
     struct
     {
@@ -201,17 +212,23 @@ public:
         current_trajectories_pub->publish(current_trajectories_msg);
     }
 
-    virtual void pub_mpc_ground_forces(std::array<Eigen::Vector3d, 4>& forces, double time) override
+    virtual void pub_mpc_data(std::array<Eigen::Vector3d, 4>& forces, uint32_t iteration_count, double frame_duration, double time) override
     {
-        mpc_ground_forces_msg.header.stamp = rclcpp::Time((int64_t)(time * 1e9), RCL_SYSTEM_TIME);
+        mpc.ground_forces_msg.header.stamp = rclcpp::Time((int64_t)(time * 1e9), RCL_SYSTEM_TIME);
 
         for (uint32_t i = 0; i < 4; i++)
         {
-            mpc_ground_forces_msg.poses[i].position.x = forces[i].x();
-            mpc_ground_forces_msg.poses[i].position.y = forces[i].y();
-            mpc_ground_forces_msg.poses[i].position.z = forces[i].z();
+            mpc.ground_forces_msg.poses[i].position.x = forces[i].x();
+            mpc.ground_forces_msg.poses[i].position.y = forces[i].y();
+            mpc.ground_forces_msg.poses[i].position.z = forces[i].z();
         }
-        mpc_ground_forces_pub->publish(mpc_ground_forces_msg);
+
+        mpc.iteration_count_msg.data = iteration_count;
+        mpc.frame_duration_msg.data = frame_duration;
+
+        mpc.ground_forces_pub->publish(mpc.ground_forces_msg);
+        mpc.iteration_count_pub->publish(mpc.iteration_count_msg);
+        mpc.frame_duration_pub->publish(mpc.frame_duration_msg);
     }
 
     virtual void pub_pd_values(std::array<joint_pd_values, 4>& pd_values, double time) override

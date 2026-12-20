@@ -31,7 +31,7 @@ def main():
             "BR_hip_joint", "BR_shoulder_joint", "BR_knee_joint",
         ],
 
-        "foot_link_names" : ["FL_paw_link", "FR_paw_link", "BL_paw_link", "BR_paw_link"],
+        "foot_link_names" : ["FL_paw", "FR_paw", "BL_paw", "BR_paw"],
 
         "base_stance_position" : [0.15, 0.11],
 
@@ -43,7 +43,7 @@ def main():
         "cmd_bounds" : {
             "roll_max"    : 0.4, "pitch_max"      : 0.4,
             "height_max"  : 0.2,
-            "lin_vel_max" : 0.2, "ang_vel_max"    : 0.4
+            "lin_vel_max" : 1.0, "ang_vel_max"    : 1.5
         },
 
         "pd" : {
@@ -93,10 +93,12 @@ def main():
             "dt" : 0.0001,
             "mpc_rate" : 2,
 
-            "steps.read_to_write" : 10,
-            "steps.post_write" : 10,
-            "steps.per_frame" : 50,
-            "steps.per_click" : 20
+            "steps_read_to_write" : 10,
+            "steps_post_write" : 10,
+            "time_per_frame" : 0.01,
+            "time_per_click" : 0.01,
+
+            "slowdown_measure_time" : 0.2,
         }        
     })
 
