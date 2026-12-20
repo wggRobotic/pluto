@@ -1,4 +1,23 @@
 services:
+  rsp:
+    image: pluto:latest
+    container_name: pluto_rsp
+    restart: "no"
+    
+    volumes:
+      - ./config:/pluto/config:ro
+      - ./launch:/pluto/launch:ro
+
+    environment:
+      RMW_IMPLEMENTATION: rmw_cyclonedds_cpp
+          
+    tty: true
+    stop_signal: SIGINT
+    network_mode: "host"
+
+    working_dir: /pluto
+    command: python3 launch/rsp.py
+
   sim:
     build:
       dockerfile: dockerfile
@@ -24,4 +43,4 @@ services:
     network_mode: "host"
 
     working_dir: /pluto
-    command: python3 launch/sim.py
+    command: python3 launch/sim.py -mpc
