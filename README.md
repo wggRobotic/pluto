@@ -75,7 +75,15 @@ If you sourced wrong before building this project for the first time, you may ru
 This repo contains a `.vscode/launch.json` with GDB for the VSCode Debugger. 
 Start with F5 or in the debug section in the left sidebar.
 
-# Robot model
+# Robot model frame Tree
 <div align="center">
-<img width="60%" src="media/urdf_tree.drawio.png" />
+<img width="40%" src="media/urdf_tree.drawio.png" />
 <div\>
+
+<div align="left"><div\>
+
+# Software Architecture
+
+## Dynamic Walk System
+
+<img src="media/architecture.drawio.png" />
