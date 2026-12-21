@@ -9,7 +9,7 @@
 class StaticWalkSystem : public Logger, ParameterSpace
 {
 public:
-    StaticWalkSystem(std::shared_ptr<ParameterManager>& pm, std::shared_ptr<Communicator> communicator)
+    StaticWalkSystem(std::shared_ptr<ParameterManager> pm, std::shared_ptr<Communicator> communicator)
       : Logger("static_walk_system"), ParameterSpace(pm), cfg(pm), com(communicator),
         cmd_filter(pm), trajectory_controller(pm), leg_controller(pm, &cfg), state_estimator(pm, &cfg) {}
 

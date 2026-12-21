@@ -58,7 +58,6 @@ RUN cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_POSITION_INDEPENDENT_
 
 COPY ./CMakeLists.txt /pluto/CMakeLists.txt
 COPY ./src /pluto/src
-COPY ./rsp /pluto/rsp
 WORKDIR /pluto
 
 RUN . /opt/ros/jazzy/setup.bash && export CMAKE_PREFIX_PATH="/lib_sources/urdfdom_headers/install:/lib_sources/urdfdom/install:$CMAKE_PREFIX_PATH" && \

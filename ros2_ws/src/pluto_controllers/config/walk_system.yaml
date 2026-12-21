@@ -1,0 +1,59 @@
+walk_controller:
+  ros__parameters:
+
+    ros.description_wait_tries : 3
+    dynamic_system : True
+    static_walk.always_stance_pd : True
+    stance_amplitude : 0.001
+
+    joint_names : [
+      FL_hip_joint, FL_shoulder_joint, FL_knee_joint,
+      FR_hip_joint, FR_shoulder_joint, FR_knee_joint,
+      BL_hip_joint, BL_shoulder_joint, BL_knee_joint,
+      BR_hip_joint, BR_shoulder_joint, BR_knee_joint,
+    ]
+
+    foot_link_names : [FL_paw, FR_paw, BL_paw, BR_paw]
+
+    base_stance_position : [0.15, 0.11]
+
+    planned_robot_trajectory.dt: 0.03
+    planned_robot_trajectory.length: 12
+
+    initial_cmd_height : 0.18
+
+    cmd_bounds:
+      roll_max    : 0.4
+      pitch_max   : 0.4
+      height_max  : 0.2
+      lin_vel_max : 1.0
+      ang_vel_max : 1.5
+
+    pd:
+      natural_frequency : 300.0
+      damping_ratio : 1.0
+      stance_kp : [200, 200, 100]
+      stance_kd : [2.0, 1.0, 0.5]
+
+    swing_trajectory_sample_count : 21
+
+    swing:
+      height : 0.04
+      T_0_rel : 0.2
+      T_1_rel : 0.8
+      jerk_rel : 1.0
+
+    mpc:
+      debug_log : False
+      robot.f_range : [0.0, 300.0]
+      robot.mu : 0.6
+      max_iter : 100
+      alpha    : 0.0001
+
+    Q_weights: [
+      0.25, 6.5, 10.0,  # roll pitch yaw 
+      2.0,  2.0, 50.0,  # x y z
+      0.0,  0.0, 0.3,   # roll- pitch- yaw- velocity
+      0.2,  0.2, 0.1,   # x- y- z- velocity
+      0.0 # g (gravity state) - constant
+    ]

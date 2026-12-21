@@ -2,35 +2,25 @@ cmake_minimum_required(VERSION 3.5)
 
 project(pluto)
 
-add_subdirectory(rsp)
-
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+
+set(OUTPUT_DIR "${CMAKE_BINARY_DIR}/bin")
+
+set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${OUTPUT_DIR})
+set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${OUTPUT_DIR})
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${OUTPUT_DIR})
+
+###########################
+#-- walk control system --#
+###########################
 
 find_package(Eigen3 REQUIRED)
 find_package(Sophus REQUIRED)
 find_package(qpOASES REQUIRED)
 find_package(urdfdom REQUIRED)
-find_package(mujoco REQUIRED)
-find_package(glfw3 REQUIRED)
-find_package(pybind11 REQUIRED)
 
-find_package(ament_cmake REQUIRED)
-find_package(rclcpp REQUIRED)
-
-find_package(geometry_msgs REQUIRED)
-find_package(sensor_msgs REQUIRED)
-find_package(visualization_msgs REQUIRED)
-find_package(std_msgs REQUIRED)
-find_package(tf2_msgs REQUIRED)
-find_package(trajectory_msgs REQUIRED)
-find_package(nav_msgs REQUIRED)
-
-add_library(pluto_sim STATIC
-    src/sim.cpp
-    src/simulate_mod.cpp
-    src/communicator.cpp
-
+add_library(pluto_control STATIC
     src/control/robot_config.cpp
     src/control/leg_controller.cpp
     src/control/robot_state_estimator.cpp
@@ -44,36 +34,58 @@ add_library(pluto_sim STATIC
     src/control/static_walk_system/foot_trajectory_controller.cpp
 )
 
+target_include_directories(pluto_control PUBLIC src/ src/common/)
+
+target_link_libraries(pluto_control PUBLIC
+    Eigen3::Eigen Sophus::Sophus qpOASES
+    urdfdom::urdfdom_model
+)
+
+target_compile_options(pluto_control PRIVATE -Werror=return-type)
+target_link_options(pluto_control PRIVATE -Wl,--no-undefined)
+
+###########################
+#------- Simulation ------#
+###########################
+
+option(BUILD_SIM "" ON)
+
+if(BUILD_SIM)
+
+find_package(mujoco REQUIRED)
+find_package(glfw3 REQUIRED)
+find_package(pybind11 REQUIRED)
+
+find_package(rclcpp REQUIRED)
+find_package(rclcpp_lifecycle REQUIRED)
+find_package(geometry_msgs REQUIRED)
+find_package(sensor_msgs REQUIRED)
+find_package(visualization_msgs REQUIRED)
+find_package(std_msgs REQUIRED)
+find_package(tf2_msgs REQUIRED)
+find_package(trajectory_msgs REQUIRED)
+find_package(nav_msgs REQUIRED)
+
+add_library(pluto_sim STATIC
+    src/sim.cpp
+    src/simulate_mod.cpp
+    src/communicator.cpp
+)
+
 target_include_directories(pluto_sim PRIVATE src/ src/common/)
 
 target_link_libraries(pluto_sim PUBLIC
-    Eigen3::Eigen Sophus::Sophus qpOASES
-    urdfdom::urdfdom_model
-    rclcpp::rclcpp
-    mujoco::mujoco mujoco::libmujoco_simulate glfw
-)
+    mujoco::mujoco mujoco::libmujoco_simulate glfw pluto_control
 
-ament_target_dependencies(pluto_sim PUBLIC
-  geometry_msgs
-  sensor_msgs
-  visualization_msgs
-  std_msgs
-  tf2_msgs
-  trajectory_msgs
-  nav_msgs
-)
+    rclcpp::rclcpp rclcpp_lifecycle::rclcpp_lifecycle
 
-set_target_properties(pluto_sim PROPERTIES
-    C_VISIBILITY_PRESET hidden
-    CXX_VISIBILITY_PRESET hidden
-    VISIBILITY_INLINES_HIDDEN YES
-
-    C_STANDARD 99
-    C_STANDARD_REQUIRED ON
-
-    CXX_STANDARD 17
-    CXX_STANDARD_REQUIRED ON
-    CXX_EXTENSIONS OFF
+    geometry_msgs::geometry_msgs
+    sensor_msgs::sensor_msgs
+    visualization_msgs::visualization_msgs
+    std_msgs::std_msgs
+    tf2_msgs::tf2_msgs
+    trajectory_msgs::trajectory_msgs
+    nav_msgs::nav_msgs
 )
 
 target_compile_options(pluto_sim PRIVATE -Werror=return-type)
@@ -81,3 +93,40 @@ target_link_options(pluto_sim PRIVATE -Wl,--no-undefined)
 
 pybind11_add_module(pluto src/python_bindings.cpp)
 target_link_libraries(pluto PRIVATE pluto_sim)
+
+endif()
+
+###########################
+#- Robot State Publisher -#
+###########################
+
+option(BUILD_RSP "" ON)
+
+if(BUILD_RSP)
+
+find_package(urdfdom REQUIRED)
+find_package(Eigen3 REQUIRED)
+find_package(Sophus REQUIRED)
+
+find_package(rclcpp REQUIRED)
+find_package(tf2_ros REQUIRED)
+
+find_package(geometry_msgs REQUIRED)
+find_package(sensor_msgs REQUIRED)
+find_package(std_msgs REQUIRED)
+find_package(tf2_msgs REQUIRED)
+
+add_executable(rsp src/rsp.cpp)
+
+target_link_libraries(rsp PUBLIC
+  Eigen3::Eigen Sophus::Sophus
+  rclcpp::rclcpp tf2_ros::tf2_ros
+  urdfdom::urdfdom_model
+
+  geometry_msgs::geometry_msgs
+  sensor_msgs::sensor_msgs
+  std_msgs::std_msgs
+  tf2_msgs::tf2_msgs
+)
+
+endif()

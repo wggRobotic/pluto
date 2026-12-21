@@ -7,7 +7,7 @@ parser.add_argument("-p", "-pause", action="store_true")
 parser.add_argument("-s", "-slowdown", type=float, default=1.0, metavar="factor")
 args = parser.parse_args()
     
-sys.path.append(str(pathlib.Path(__file__).resolve().parent.parent / "build" / ("debug" if args.d else "release")))
+sys.path.append(str(pathlib.Path(__file__).resolve().parent.parent / "build" / ("debug" if args.d else "release") / "bin"))
 
 import pluto
 

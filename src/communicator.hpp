@@ -21,5 +21,7 @@ public:
 
     virtual ~Communicator() {}
 
-    static std::shared_ptr<Communicator> create_communicator(std::shared_ptr<ParameterManager>& pm);
+    static std::shared_ptr<Communicator> create_communicator(const std::shared_ptr<ParameterManager>& pm);
+    static std::shared_ptr<Communicator> create_communicator_from_ros2_node(const std::shared_ptr<ParameterManager>& pm, void* node);
+    static std::shared_ptr<Communicator> create_communicator_from_ros2_lifecycle_node(const std::shared_ptr<ParameterManager>& pm, void* node);
 };

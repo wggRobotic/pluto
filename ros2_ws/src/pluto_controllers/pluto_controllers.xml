@@ -1,0 +1,8 @@
+<library path="pluto_controllers">
+
+  <class name="pluto_controllers/WalkSystemController"
+         type="pluto_controllers::WalkSystemController"
+         base_class_type="controller_interface::ControllerInterface">
+  </class>
+
+</library>

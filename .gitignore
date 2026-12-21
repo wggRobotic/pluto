@@ -1,3 +1,5 @@
 build/
+install/
+log/
 MUJOCO_LOG.TXT
 custom_sim.py

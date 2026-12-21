@@ -87,3 +87,33 @@ Start with F5 or in the debug section in the left sidebar.
 ## Dynamic Walk System
 
 <img src="media/architecture.drawio.png" />
+
+## ROS2 Topics
+
+### Subscriptions
+
+| Topic | Type | Info | 
+|-|-|-|
+|`cmd_vel_stamped`|`geometry_msgs/msg/TwistStamped`| command velocities (linear xy, angular z)|
+|`cmd_pose`|`geometry_msgs/msg/PoseStamped`| target roll and pitch + body height over ground as z translation|
+|`gait_duration`|`std_msgs/msg/Float64`| duration of one gait period|
+|`gait_mode`|`std_msgs/msg/String`| locomotion mode, e.g. stand, walk, trot|
+
+### Publishers
+
+| Topic | Type | Info | 
+|-|-|-|
+|`debug/gait_times`|`std_msgs/msg/Float64MultiArray`|current time of legs in gait periods, only for static walk|
+|`debug/swing_paths/(FL, FR, BL, BR)`|`nav_msgs/msg/Path`|sampled planned swing trajectory paths, only for dynamic walk|
+|`debug/target_foot_trajectories`|`trajectory_msgs/msg/MultiDOFJointTrajectory`|target foot motion in base_link frame|
+|`debug/current_foot_trajectories`|`trajectory_msgs/msg/MultiDOFJointTrajectory`|current foot motion in base_link frame|
+|`debug/joint_control/positions`|`std_msgs/msg/Float64MultiArray`|motor PD target positions|
+|`debug/joint_control/velocities`|`std_msgs/msg/Float64MultiArray`|motor PD target velocities|
+|`debug/joint_control/feed_forward_torques`|`std_msgs/msg/Float64MultiArray`|motor PD feed forward torques|
+|`debug/joint_control/Kp_values`|`std_msgs/msg/Float64MultiArray`|motor PD propotional constants|
+|`debug/joint_control/Kd_values`|`std_msgs/msg/Float64MultiArray`|motor PD derivative constants|
+|`debug/mpc/frame_duration`|`std_msgs/msg/Float64`|time it took for mpc frame to compute|
+|`debug/mpc/ground_forces`|`geometry_msgs/msg/PoseArray`|computed ground reaction forces for stance feet|
+|`debug/mpc/iteration_count`|`std_msgs/msg/Int32`|number of iterations QP solver went through|
+|`joint_states`|`sensor_msgs/msg/JointState`|current joint angles for robot state publisher|
+|`/tf`|`tf2_msgs/msg/TFMessage`|frame transforms (chassis -> base_link and base_link -> world_estimate)|
