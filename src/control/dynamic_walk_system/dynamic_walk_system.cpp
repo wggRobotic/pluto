@@ -54,6 +54,7 @@ void DynamicWalkSystem::copy_to_mpc()
     mpc_frame.phase_targets = frame.phase_targets;
     for (uint32_t i = 0; i < 4; i++) mpc_frame.foot_positions[i] = frame.current_foot_states[i].pos;
     mpc_frame.planned_robot_trajectory = gait_scheduler.planned_trajectory;
+    mpc_frame.mass_state = leg_controller.robot;
 }
 
 void DynamicWalkSystem::copy_from_mpc()
@@ -67,8 +68,9 @@ void DynamicWalkSystem::run_mpc()
     uint32_t iterations_took = 0;
 
     mpc_frame.ground_forces = mpc_controller.calculate_ground_forces(
-        mpc_frame.foot_positions, mpc_frame.phase_targets,
-        mpc_frame.planned_robot_trajectory, robot_trajectory_dt, mpc_frame.time, iterations_took
+        mpc_frame.foot_positions, mpc_frame.mass_state,
+        mpc_frame.phase_targets, mpc_frame.planned_robot_trajectory, robot_trajectory_dt,
+        mpc_frame.time, iterations_took
     );
 
     com->pub_mpc_data(mpc_frame.ground_forces, iterations_took, common::get_monotonic_time() - start_time, mpc_frame.time);

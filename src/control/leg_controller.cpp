@@ -95,6 +95,54 @@ void LegController::update_mechanics(const std::array<leg_joint_frame, 4>& leg_j
 
         mec.m = 0.5 * (mec.m + mec.m.transpose());
     }
+
+    {
+        struct Body { double m; Sophus::SE3d pose; Eigen::Matrix3d I; };
+        std::array<Body, 13> bodies;
+        int n = 0;
+
+        bodies[n++] = {cfg->body.mass, cfg->body.com, cfg->body.inertia};
+
+        for (int l = 0; l < 4; ++l)
+        {
+            const auto& leg = cfg->legs[l];
+            const double side = leg.origin_pos.y() > 0 ? 1.0 : -1.0;
+            Sophus::SE3d T(Sophus::SO3d(), leg.origin_pos);
+
+            for (int i = 0; i < 3; ++i)
+            {
+                auto& seg = leg.segments[i];
+                
+                Sophus::SO3d Rj = (i == 0) ? Sophus::SO3d::rotX(mechanics[l].q[i]) : Sophus::SO3d::rotY(mechanics[l].q[i]);
+                
+                T = T * Sophus::SE3d(Rj, Eigen::Vector3d::Zero());
+                bodies[n++] = {seg.mass, T * seg.com, seg.inertia};
+
+                Eigen::Vector3d next = (i == 0)
+                    ? Eigen::Vector3d(0, side * seg.length, 0)
+                    : Eigen::Vector3d(0, 0, -seg.length);
+                T = T * Sophus::SE3d(Sophus::SO3d(), next);
+            }
+        }
+
+        robot.mass = 0.0; robot.com.setZero(); robot.inertia.setZero();
+
+        for (const auto& b : bodies)
+        {
+            robot.mass += b.m;
+            robot.com  += b.m * b.pose.translation();
+        }
+
+        robot.com /= robot.mass;
+
+        for (const auto& b : bodies)
+        {
+            Eigen::Matrix3d R = b.pose.rotationMatrix();
+            Eigen::Vector3d d = b.pose.translation() - robot.com;
+
+            robot.inertia += R * b.I * R.transpose() + b.m * (d.squaredNorm() * Eigen::Matrix3d::Identity() - d * d.transpose());
+        }
+    }
 }
 
 double law_of_cosines_clamped(double l1, double l2, double b)
@@ -182,8 +230,10 @@ leg_joint_frame LegController::inverse_kinematics_bounded(uint32_t leg_i, Linear
 
 joint_pd_values LegController::calc_from_ground_force(uint32_t leg_i, Eigen::Vector3d ground_force)
 {
+    auto& mec  = mechanics[leg_i];
+
     joint_pd_values values;
-    values.ff_torque = mechanics[leg_i].jacobian.transpose() * (-ground_force);
+    values.ff_torque = mec.jacobian.transpose() * (-ground_force) + mec.c_qdot + mec.g;
 
     return values;
 }

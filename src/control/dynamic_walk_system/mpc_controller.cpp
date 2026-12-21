@@ -41,8 +41,9 @@ Eigen::Vector3d quat_to_rpy(const Eigen::Quaterniond& q)
 }
 
 std::array<Eigen::Vector3d, 4> MPCController::calculate_ground_forces(
-    const std::array<Eigen::Vector3d, 4>& foot_positions, const std::array<LegPhaseTarget, 4>& phase_targets,
-    const std::vector<TrajectoryPoint>& traj, double dt, double time, uint32_t& iterations_took
+    const std::array<Eigen::Vector3d, 4>& foot_positions, const robot_mass_state& mass_state,
+    const std::array<LegPhaseTarget, 4>& phase_targets, const std::vector<TrajectoryPoint>& traj, double dt,
+    double time, uint32_t& iterations_took
 )
 {
     std::array<Eigen::Vector3d, 4> forces = {Eigen::Vector3d::Zero(), Eigen::Vector3d::Zero(), Eigen::Vector3d::Zero(), Eigen::Vector3d::Zero()};
@@ -78,7 +79,7 @@ std::array<Eigen::Vector3d, 4> MPCController::calculate_ground_forces(
     {
         Matrix13x12 B_c = Matrix13x12::Zero();
         auto rot_mat = traj[n].pose.so3().matrix();
-        Eigen::Matrix3d I_hat_inv = (rot_mat * cfg->body.inertia * rot_mat.transpose()).inverse();
+        Eigen::Matrix3d I_hat_inv = (rot_mat * mass_state.inertia * rot_mat.transpose()).inverse();
 
         for (uint32_t l = 0; l < 4; l++)
         {
@@ -92,7 +93,7 @@ std::array<Eigen::Vector3d, 4> MPCController::calculate_ground_forces(
             Eigen::Matrix3d r_cross; r_cross << 0, -r[2], r[1], r[2], 0, -r[0], -r[1], r[0], 0;
             
             B_c.block<3,3>(6, 3*l) = I_hat_inv * r_cross;
-            B_c.block<3,3>(9, 3*l).diagonal().setConstant(1.0/cfg->body.mass);
+            B_c.block<3,3>(9, 3*l).diagonal().setConstant(1.0/mass_state.mass);
         }
         
         B_hat_sequence[n] = dt*B_c + 0.5*dt*dt*A_c*B_c;

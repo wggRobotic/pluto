@@ -322,7 +322,7 @@ public:
 std::shared_ptr<Communicator> Communicator::create_communicator(const std::shared_ptr<ParameterManager>& pm)
 {
     auto com = std::make_shared<ROSCommunicator<rclcpp::Node>>(pm, nullptr);
-    com->spin_thread = std::thread([com](){rclcpp::spin(com->node_obj);});
+    com->spin_thread = std::thread([node = com->node_obj](){rclcpp::spin(node);});
     return com;
 }
 

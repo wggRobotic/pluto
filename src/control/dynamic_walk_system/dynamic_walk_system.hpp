@@ -13,7 +13,7 @@ class DynamicWalkSystem : public Logger, ParameterSpace
 public:
     DynamicWalkSystem(std::shared_ptr<ParameterManager> pm, std::shared_ptr<Communicator> communicator)
       : Logger("dynamic_walk_system"), ParameterSpace(pm), cfg(pm), com(communicator),
-        gait_scheduler(pm), mpc_controller(pm, &cfg), leg_controller(pm, &cfg),
+        gait_scheduler(pm), mpc_controller(pm), leg_controller(pm, &cfg),
         swing_controller(pm, com.get()), state_estimator(pm, &cfg), cmd_filter(pm) {}
 
     bool create();
@@ -54,6 +54,7 @@ public:
         std::vector<TrajectoryPoint> planned_robot_trajectory;
         std::array<LegPhaseTarget, 4> phase_targets;
         std::array<Eigen::Vector3d, 4> foot_positions;
+        robot_mass_state mass_state;
 
         std::array<Eigen::Vector3d, 4> ground_forces;
     } mpc_frame;

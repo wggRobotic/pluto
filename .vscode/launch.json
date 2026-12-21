@@ -7,7 +7,7 @@
             "request": "launch",
 
             "program": "/usr/bin/python3",
-            "args": ["launch/sim.py", "-debug", "-p", "-s", "0.1"],
+            "args": ["launch/sim.py", "-debug", "-p", "-mpc"],
 
             "cwd": "${workspaceFolder}",
 

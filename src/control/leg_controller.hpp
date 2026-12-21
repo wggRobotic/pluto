@@ -17,6 +17,13 @@ struct leg_mechanics
     Eigen::Vector3d c_qdot, g;
 };
 
+struct robot_mass_state
+{
+    double mass;
+    Eigen::Vector3d com;
+    Eigen::Matrix3d inertia;
+};
+
 class LegController : public Logger, ParameterSpace
 {
 public:
@@ -27,6 +34,7 @@ public:
     Eigen::Vector3d stance_kp, stance_kd;
 
     leg_mechanics mechanics[4];
+    robot_mass_state robot;
 
     bool create();
 
