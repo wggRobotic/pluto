@@ -1,11 +1,11 @@
 #pragma once
 
-#include "../leg_controller.hpp"
+#include "../mechanics_controller.hpp"
 
 class MPCController : public Logger, ParameterSpace
 {
 public:
-    MPCController(std::shared_ptr<ParameterManager>& pm) : Logger("mpc"), ParameterSpace(pm) {}
+    MPCController(std::shared_ptr<ParameterSpaceManager>& pm) : Logger("mpc"), ParameterSpace(pm) {}
 
     bool create();
 
@@ -20,5 +20,6 @@ public:
     uint32_t mpc_max_iter;
     bool debug_log;
 
+    // Q-Matrix diagonal weights Θ(3), P(3), ω(3), v(3), g(1)
     Eigen::Vector<double, 13> q_weights;
 };

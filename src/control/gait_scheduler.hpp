@@ -4,10 +4,20 @@
 
 #include <queue>
 
+#define GAIT_STAND -1
+
+struct gait_definition
+{
+    std::string name;
+
+    double swing_duration;
+    double swing_offsets[4];
+};
+
 class GaitScheduler : public Logger, ParameterSpace
 {
 public:
-    GaitScheduler(std::shared_ptr<ParameterManager>& pm) : Logger("gait_schdeuler"), ParameterSpace(pm) {}
+    GaitScheduler(std::shared_ptr<ParameterSpaceManager>& pm) : Logger("gait_schdeuler"), ParameterSpace(pm) {}
 
     void create();
     void set_gait_duration(double duration);
@@ -15,7 +25,7 @@ public:
 
     // IMPORTANT: current should be in the offset frame from the 0-frame, which the trajectory is integrated from
     void plan_robot_trajectory(uint32_t length, double dt, RobotCommand& cmd, TrajectoryPoint& current_rel);
-    void set_gait(GaitType target_gait);
+    void set_gait(std::string name);
 
     struct gait_phase
     {
@@ -33,10 +43,10 @@ public:
     } legs[4];
 
     double stance_time, swing_time, gait_duration, last_time;
-    GaitType gait;
+    int32_t gait; std::string gait_name;
 
     std::vector<TrajectoryPoint> planned_trajectory;
 
-    Eigen::Vector4d swing_offsets[3] = {{0.0, 0.0, 0.0, 0.0}, {0.0, 0.50, 0.75, 0.25}, {0.0, 0.5, 0.5, 0.0}};
-    double swing_lengths[3] = {0.0, 0.25, 0.5};
+    std::vector<gait_definition> gait_defs;
+    std::string gait_types_string;
 };

@@ -9,7 +9,7 @@
 class RobotConfig : public Logger, ParameterSpace
 {
 public:
-    RobotConfig(std::shared_ptr<ParameterManager>& pm) : Logger("robot_config"), ParameterSpace(pm) {}
+    RobotConfig(std::shared_ptr<ParameterSpaceManager>& pm) : Logger("robot_config"), ParameterSpace(pm) {}
 
     bool load_from_urdf(const std::string& urdf);
 

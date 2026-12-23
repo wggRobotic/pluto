@@ -1,0 +1,5 @@
+<library path="pluto_rviz_plugins">
+  <class type="pluto_rviz_plugins::Test" base_class_type="rviz_common::Display">
+    <description></description>
+  </class>
+</library>

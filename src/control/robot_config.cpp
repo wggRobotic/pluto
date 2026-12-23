@@ -13,12 +13,9 @@ static Sophus::SE3d to_se3d(const urdf::Pose& pose)
 
 bool RobotConfig::load_from_urdf(const std::string& urdf)
 {
-    auto joint_names = parameter("joint_names").asStringArray().getStrict();
-    if (!joint_names) LOG_RETURN_FALSE("ERROR: joint_names not set");
-    if (joint_names->size() < 12) LOG_RETURN_FALSE("ERROR: joint_names.size (%d) < 12", joint_names->size());
-    auto foot_link_names = parameter("foot_link_names").asStringArray().getStrict();
-    if (!foot_link_names) LOG_RETURN_FALSE("ERROR: foot_link_names not set");
-    if (foot_link_names->size() < 4) LOG_RETURN_FALSE("ERROR: foot_link_names.size (%d) < 4", foot_link_names->size());
+    auto joint_names = parameter("joint_names").asStringArray().getStrict(12, 0);
+    auto foot_link_names = parameter("foot_link_names").asStringArray().getStrict(4, 0);
+    if (!joint_names || !foot_link_names) return false;
     auto imu_link_name = parameter("imu_link_name").asString().get("imu");
 
     urdf::ModelInterfaceSharedPtr model;

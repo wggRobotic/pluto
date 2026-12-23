@@ -28,19 +28,24 @@ python3 launch/sim.py
 # Setup
 
 ## Docker
-Build
+The `docker-compose.yaml` currently contains two services: `sim` (Simulation) and`rsp` (RobotStatePublisher)
+
+Build with
 ```
 docker compose build
 ```
-and run
+and run both with
 ```
-docker compose run sim
+docker compose up
 ```
-If you dont wanna change the launch flags in the `docker-compose.yaml`, you can also do
+
+Alternatively, if you don't wanna change the launch flags in the compose file run commands, you can also do
 ```
 docker compose run sim python3 launch/sim.py
 ```
-and add the flags you want.
+with the flags you want and start the rsp-service seperately.
+
+Run `. docker_rm.sh` to clean up any orphaned docker containers.
 
 ## Native
 
@@ -75,6 +80,20 @@ If you sourced wrong before building this project for the first time, you may ru
 This repo contains a `.vscode/launch.json` with GDB for the VSCode Debugger. 
 Start with F5 or in the debug section in the left sidebar.
 
+# ROS2 Integration
+
+## Rviz2
+
+Run `rviz2 -d config/pluto.rviz` to visualize robot state, its (estimated) frame in the world and the planned swing trajectories.
+
+## rviz plugins
+
+`ros2_ws/src/pluto_rviz_plugins` contains rviz2 plugins for visualizing pluto better
+
+## ros2 control
+
+`ros2_ws/src/pluto_controllers` is a ros2 package with a ros2 control controller wrapper of the control stack.
+
 # Robot model frame Tree
 <div align="center">
 <img width="40%" src="media/urdf_tree.drawio.png" />
@@ -84,13 +103,15 @@ Start with F5 or in the debug section in the left sidebar.
 
 # Software Architecture
 
-## Dynamic Walk System
+## Dynamic Walk System (MPC-based)
 
 <img src="media/architecture.drawio.png" />
 
 ## ROS2 Topics
 
 ### Subscriptions
+
+<span style="font-size: 12px;">
 
 | Topic | Type | Info | 
 |-|-|-|
@@ -99,7 +120,13 @@ Start with F5 or in the debug section in the left sidebar.
 |`gait_duration`|`std_msgs/msg/Float64`| duration of one gait period|
 |`gait_mode`|`std_msgs/msg/String`| locomotion mode, e.g. stand, walk, trot|
 
+</span>
+
+
+
 ### Publishers
+
+<span style="font-size: 12px;">
 
 | Topic | Type | Info | 
 |-|-|-|
@@ -117,3 +144,5 @@ Start with F5 or in the debug section in the left sidebar.
 |`debug/mpc/iteration_count`|`std_msgs/msg/Int32`|number of iterations QP solver went through|
 |`joint_states`|`sensor_msgs/msg/JointState`|current joint angles for robot state publisher|
 |`/tf`|`tf2_msgs/msg/TFMessage`|frame transforms (chassis -> base_link and base_link -> world_estimate)|
+
+</span>

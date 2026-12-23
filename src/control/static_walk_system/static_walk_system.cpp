@@ -9,9 +9,7 @@ bool StaticWalkSystem::create()
     always_stance_pd = parameter("static_walk.always_stance_pd").asBool().get(false);
 
     cmd_filter.create();
-
-    gait_type = GaitType::STAND;
-    gait_duration = 1.0;
+    gait_scheduler.create();
 
     imu = TrajectoryPoint();
 
@@ -19,6 +17,7 @@ bool StaticWalkSystem::create()
     if (!state_estimator.create()) LOG_RETURN_FALSE("ERROR: Failed to create state_estimator");
     if (!leg_controller.create()) LOG_RETURN_FALSE("ERROR: Failed to create leg_controller");
 
+    com->pub_gait_types(gait_scheduler.gait_types_string);
     return true;
 }
 
@@ -39,19 +38,17 @@ std::array<joint_pd_values, 4> StaticWalkSystem::step(JointStates& js)
     RobotCommand cmd = cmd_filter.filter_cmd(com->get_cmd());
     Sophus::SO3d cmd_orientation = Sophus::SO3d::rotY(cmd.pitch) * Sophus::SO3d::rotX(cmd.roll);
     
-    double gait_duration_new = com->get_gait_duration();
-    GaitType gait_type_new = com->get_gait_type();
-    bool change;
+    {
+        double gait_duration = com->get_gait_duration();
+        std::string gait_type = com->get_gait_type();
 
-    if (gait_duration_new >= 0.1 && gait_duration_new <= 4.0 && gait_duration_new != gait_duration) { change=true; gait_duration = gait_duration_new; };
-    if (gait_type_new != gait_type) { change=true; gait_type = gait_type_new; }
+        if (gait_duration >= 0.1 && gait_duration <= 4.0 && gait_scheduler.gait_duration != gait_duration) gait_scheduler.set_gait_duration(gait_duration);
+        if (gait_scheduler.gait_name != gait_type) gait_scheduler.set_gait(gait_type);
+    }
 
-    Eigen::Vector4d swing_offsets[3] = {{0.0, 0.0, 0.0, 0.0}, {0.0, 0.50, 0.75, 0.25}, {0.0, 0.5, 0.5, 0.0}};
-    double swing_lengths[3] = {0.0, 0.25, 0.5};
-
-    if (change && gait_type != GaitType::STAND) trajectory_controller.plan(
-        (1.0 - swing_lengths[gait_type_new]) * gait_duration,
-        swing_lengths[gait_type_new] * gait_duration,
+    if (gait_scheduler.gait != GAIT_STAND) trajectory_controller.plan(
+        gait_scheduler.stance_time,
+        gait_scheduler.swing_time,
         Eigen::Vector3d(cmd.lin_x, cmd.lin_y, cmd.ang_z)
     );
 
@@ -62,15 +59,29 @@ std::array<joint_pd_values, 4> StaticWalkSystem::step(JointStates& js)
 
     for (uint32_t leg_i = 0; leg_i < 4; leg_i++)
     {
-        gait_times[leg_i] = std::fmod(js.time + (1.0 - swing_offsets[gait_type][leg_i] - swing_lengths[gait_type])*gait_duration, gait_duration);
-
-        is_stance[leg_i] = gait_times[leg_i] < (1.0 - swing_lengths[gait_type_new]) * gait_duration;
+        if (gait_scheduler.gait == GAIT_STAND)
+        {
+            gait_times[leg_i] = 0.0;
+            is_stance[leg_i] = true;
+        }
+        else
+        {
+            gait_times[leg_i] = std::fmod(
+                js.time +
+                gait_scheduler.stance_time -
+                gait_scheduler.gait_defs[gait_scheduler.gait].swing_offsets[leg_i] * gait_scheduler.gait_duration,
+                gait_scheduler.gait_duration
+            );
+            
+            is_stance[leg_i] = (gait_times[leg_i] < gait_scheduler.stance_time);
+        }
+        
         contact_trusts[leg_i] = (is_stance[leg_i] ? 1.0 : 0.0);
 
         current_foot_states[leg_i].pos = leg_controller.mechanics[leg_i].foot.pos;
         current_foot_states[leg_i].vel = leg_controller.mechanics[leg_i].foot.vel;
 
-        if (gait_type != GaitType::STAND) ref_foot_states[leg_i] = trajectory_controller.eval(gait_times[leg_i], leg_i);
+        if (gait_scheduler.gait != GAIT_STAND) ref_foot_states[leg_i] = trajectory_controller.eval(gait_times[leg_i], leg_i);
         else ref_foot_states[leg_i].pos = trajectory_controller.base_positions[leg_i];
 
         ref_foot_states[leg_i].pos = cmd_orientation.inverse() * (ref_foot_states[leg_i].pos - Eigen::Vector3d(0,0, -cfg.legs[leg_i].foot_radius + cmd.height));

@@ -1,8 +1,8 @@
 #pragma once
 
-#include "../leg_controller.hpp"
+#include "../mechanics_controller.hpp"
 #include "mpc_controller.hpp"
-#include "gait_scheduler.hpp"
+#include "../gait_scheduler.hpp"
 #include "swing_trajectory_controller.hpp"
 #include "../robot_state_estimator.hpp"
 #include "../command_filter.hpp"
@@ -11,7 +11,7 @@
 class DynamicWalkSystem : public Logger, ParameterSpace
 {
 public:
-    DynamicWalkSystem(std::shared_ptr<ParameterManager> pm, std::shared_ptr<Communicator> communicator)
+    DynamicWalkSystem(std::shared_ptr<ParameterSpaceManager> pm, std::shared_ptr<Communicator> communicator)
       : Logger("dynamic_walk_system"), ParameterSpace(pm), cfg(pm), com(communicator),
         gait_scheduler(pm), mpc_controller(pm), leg_controller(pm, &cfg),
         swing_controller(pm, com.get()), state_estimator(pm, &cfg), cmd_filter(pm) {}
@@ -33,7 +33,7 @@ public:
 
     GaitScheduler gait_scheduler;
     MPCController mpc_controller;
-    LegController leg_controller;
+    MechanicsController leg_controller;
     SwingTrajectoryController swing_controller;
     RobotStateEstimator state_estimator;
     CommandFilter cmd_filter;

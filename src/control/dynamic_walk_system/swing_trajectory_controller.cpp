@@ -7,9 +7,8 @@ bool SwingTrajectoryController::create()
     param.T_1_rel  = parameter("swing.T_1_rel") .asDouble().get(0.8);
     param.jerk_rel = parameter("swing.jerk_rel").asDouble().get(150);
 
-    auto base_pos = parameter("base_stance_position").asDoubleArray().getStrict();
-    if (!base_pos) LOG_RETURN_FALSE("ERROR: DoubleArray parameter 'base_foot_offsets' not set");
-    if (base_pos->size() != 2) LOG_RETURN_FALSE("ERROR: parameter 'base_foot_offsets'.size (%d) is not 2", base_pos->size());
+    auto base_pos = parameter("base_stance_position").asDoubleArray().getStrict(2, 0);
+    if (!base_pos) return false;
     for (uint32_t i = 0; i < 4; i++) base_positions[i] = Eigen::Vector3d((i/2 ? -1.0 : 1.0) * base_pos->at(0), (i%2 ? -1.0 : 1.0) * base_pos->at(1), 0);
 
     uint32_t sample_count = parameter("swing_trajectory_sample_count").asInt().get(21);
@@ -18,13 +17,16 @@ bool SwingTrajectoryController::create()
     return true;
 }
 
-Eigen::Vector3d SwingTrajectoryController::plan(double start_time, const Eigen::Vector3d& start, double end_time, double stance_duration, uint32_t leg_i, const Eigen::Vector3d& twist)
+Eigen::Vector3d SwingTrajectoryController::plan(double start_time, const Eigen::Vector3d& start, double end_time, double stance_duration, uint32_t leg_i, const Eigen::Vector3d& twist, const Eigen::Vector3d& current_vel)
 {
     auto& traj = trajectories[leg_i];
 
+    Eigen::Vector3d max_vel;
+    for (uint32_t i = 0; i < 3; i++) max_vel[i] = std::max(twist[i], current_vel[i]);
+
     Eigen::Vector3d end = {
-        (twist[0] - twist[2] * base_positions[leg_i][1]) * stance_duration / 2.0 + base_positions[leg_i][0],
-        (twist[1] + twist[2] * base_positions[leg_i][0]) * stance_duration / 2.0 + base_positions[leg_i][1],
+        (max_vel[0] - max_vel[2] * base_positions[leg_i][1]) * stance_duration / 2.0 + base_positions[leg_i][0],
+        (max_vel[1] + max_vel[2] * base_positions[leg_i][0]) * stance_duration / 2.0 + base_positions[leg_i][1],
         0.0
     };
 

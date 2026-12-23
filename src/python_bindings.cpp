@@ -4,11 +4,12 @@
 #include <sstream>
 #include "common/parameter_space.hpp"
 
-class ParameterManagerPY : public ParameterManager
+class ParameterSpaceManagerPY : public ParameterSpaceManager
 {
 public:
-    ParameterManagerPY() {}
-    ParameterManagerPY(const pybind11::dict& d) : dict(d) {}
+    ParameterSpaceManagerPY() = delete;
+    ParameterSpaceManagerPY(const pybind11::dict& d, const std::string& name_space) : ParameterSpaceManager(name_space), dict(d) {}
+    virtual ~ParameterSpaceManagerPY() override {}
 
     bool get_obj(const std::string& path, pybind11::object& obj)
     {
@@ -49,7 +50,7 @@ public:
         return true;
     }
 
-    virtual std::vector<std::shared_ptr<ParameterManager>> get_array(const std::string path) override
+    virtual std::vector<std::shared_ptr<ParameterSpaceManager>> get_array(const std::string path) override
     {
         pybind11::object raw; if (!get_obj(path, raw)) return {};
 
@@ -57,13 +58,13 @@ public:
         
         auto seq = raw.cast<pybind11::sequence>();
 
-        std::vector<std::shared_ptr<ParameterManager>> vec(pybind11::len(seq));
+        std::vector<std::shared_ptr<ParameterSpaceManager>> vec(pybind11::len(seq));
 
         for (uint32_t i = 0; i < vec.size(); i++)
         {
             if (!pybind11::isinstance<pybind11::dict>(seq[i])) return {};
 
-            vec[i] = std::make_shared<ParameterManagerPY>(seq[i].cast<pybind11::dict>());
+            vec[i] = std::make_shared<ParameterSpaceManagerPY>(seq[i].cast<pybind11::dict>(), name_space+path+"["+std::to_string(i)+"].");
         }
 
         return vec;
@@ -103,7 +104,7 @@ public:
                 for (pybind11::handle item : seq)
                 {
                     if (!pybind11::isinstance<pybind11::int_>(item) || pybind11::isinstance<pybind11::bool_>(item)) return false;
-                    param.IntArray.push_back(item.cast<int32_t>());
+                    param.IntArray.push_back(item.cast<int64_t>());
                 } return true;
 
             case PARAMETER_STRING_ARRAY:
@@ -124,7 +125,7 @@ public:
 
             case PARAMETER_INT:
                 if (!pybind11::isinstance<pybind11::int_>(raw) || pybind11::isinstance<pybind11::bool_>(raw)) return false;
-                param.Int = raw.cast<int32_t>(); return true;
+                param.Int = raw.cast<int64_t>(); return true;
 
             case PARAMETER_STRING: 
                 if (!pybind11::isinstance<pybind11::str>(raw)) return false;
@@ -144,11 +145,11 @@ void run_robot(const pybind11::dict& parameters)
     
 }
 
-void sim_main(const std::shared_ptr<ParameterManager>& pm);
+void sim_main(const std::shared_ptr<ParameterSpaceManager>& pm);
 
 void run_sim(const pybind11::dict& parameters)
 {
-    sim_main(std::make_shared<ParameterManagerPY>(parameters));
+    sim_main(std::make_shared<ParameterSpaceManagerPY>(parameters, ""));
 }
 
 PYBIND11_MODULE(pluto, m)

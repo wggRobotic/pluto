@@ -6,9 +6,6 @@
 #include "simulate_mod.hpp"
 #include <simulate/array_safety.h>
 
-namespace mj  = ::mujoco;
-namespace mju = ::mujoco::sample_util;
-
 std::atomic_int interrupt = 0;
 void handle_sigint(int sig) {printf("Caught interrupt, exiting ... \n"); fflush(stdout); interrupt.store(1);}
 
@@ -21,7 +18,7 @@ public:
     mjModel* m = nullptr;
     mjData*  d = nullptr;
 
-    std::unique_ptr<mj::SimulateMod> sim;
+    std::unique_ptr<mujoco::SimulateMod> sim;
 
     std::atomic<bool> sim_created{false};
     std::string robot_path;
@@ -120,14 +117,14 @@ public:
             if (d->warning[w].number > 0)
             {
                 sim->run = 0;
-                mju::strcpy_arr(sim->load_error, mju_warningText(w, d->warning[w].lastinfo));
+                mujoco::sample_util::strcpy_arr(sim->load_error, mju_warningText(w, d->warning[w].lastinfo));
             }
         }
             
         sim->AddToHistory();
     }
 
-    Simulator(const std::shared_ptr<ParameterManager>& pm) : Logger("simulator"), ParameterSpace(pm) {}
+    Simulator(const std::shared_ptr<ParameterSpaceManager>& pm) : Logger("simulator"), ParameterSpace(pm) {}
 
     bool init()
     {
@@ -169,27 +166,19 @@ public:
         if (!(d = mj_makeData(m))) { mj_deleteModel(m); LOG_RETURN_FALSE("ERROR: Failed to create model data"); }
 
         // actuators
-        auto joint_names = parameter("joint_names").asStringArray().getStrict();
-        auto initial_positions = parameter("sim.initial_positions").asDoubleArray().getStrict();
-
-        if (!joint_names) {Log("ERROR: StringArray parameter joint_names not set"); goto error;}
-        if (joint_names->size() < 12) {Log("ERROR: Only gave %lld joint_names names instead of 12", joint_names->size()); goto error;}
-        if (!initial_positions) {Log("ERROR: asDoubleArray parameter sim.initial_positions not set"); goto error;}
-        if (initial_positions->size() < 12) {Log("ERROR: Only gave %lld initial positions instead of 12", initial_positions->size()); goto error;}
+        auto joint_names = parameter("joint_names").asStringArray().getStrict(12, 0);
+        auto initial_positions = parameter("sim.initial_positions").asDoubleArray().getStrict(12, 0);
+        if (!joint_names || !initial_positions) goto error;
 
         for (uint32_t i = 0; i < 12; i++)
         {
             actuators[i].name = joint_names->at(i) + "_motor";
             actuators[i].initial_pos = initial_positions->at(i);
 
-            if ((actuators[i].aid = mj_name2id(m, mjOBJ_ACTUATOR, actuators[i].name.c_str())) == -1)
-            { Log("ERROR: Did not find actuator %s in mjcf", actuators[i].name.c_str()); goto error; }
+            if ((actuators[i].aid = mj_name2id(m, mjOBJ_ACTUATOR, actuators[i].name.c_str())) == -1) { Log("ERROR: Did not find actuator %s in mjcf", actuators[i].name.c_str()); goto error; }
+            if (int ctrl_num = m->actuator_ctrlnum[actuators[i].aid]; ctrl_num != 1) { Log("ERROR: actuator %s has %d control interfaces", actuators[i].name.c_str(), ctrl_num); goto error;}
 
-            actuators[i].jid = m->actuator_trnid[2 * actuators[i].aid];
-
-            if (int ctrl_num = m->actuator_ctrlnum[actuators[i].aid]; ctrl_num != 1)
-            { Log("ERROR: actuator %s has %d control interfaces", actuators[i].name.c_str(), ctrl_num); goto error;}
-
+            actuators[i].jid = m->actuator_trnid[2 * actuators[i].aid];            
             actuators[i].ctrl_adr = m->actuator_ctrladr[actuators[i].aid];
         }
 
@@ -219,7 +208,7 @@ public:
         gui_thread = std::thread([this](bool start_paused){
             mjv_defaultCamera(&cam); mjv_defaultOption(&opt); mjv_defaultPerturb(&pert);
 
-            sim = std::make_unique<mj::SimulateMod>(std::make_unique<mj::GlfwAdapter>(), &cam, &opt, &pert, false);
+            sim = std::make_unique<mujoco::SimulateMod>(std::make_unique<mujoco::GlfwAdapter>(), &cam, &opt, &pert, false);
             sim->ui1_enable = false;
             sim->info = 1;
             sim->run = (start_paused ? 0 : 1);
@@ -347,7 +336,7 @@ public:
 };
 
 
-void sim_main(const std::shared_ptr<ParameterManager>& pm)
+void sim_main(const std::shared_ptr<ParameterSpaceManager>& pm)
 {
     Simulator sim(pm);
     sim.run();

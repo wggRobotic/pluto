@@ -13,19 +13,13 @@ using MatrixXdRM = Eigen::Matrix<double, Eigen::Dynamic, Eigen::Dynamic, Eigen::
 
 bool MPCController::create()
 {
-    robot_f_range = parameter("mpc.robot.f_range").asDoubleArray().get({});
-    if (robot_f_range.size() < 2) robot_f_range = {0.0, 300.0};
-    robot_mu      = parameter("mpc.robot.mu")     .asDouble()     .get(0.6);
-    mpc_max_iter  = parameter("mpc.max_iter")     .asInt()        .get(100);
-    mpc_alpha     = parameter("mpc.alpha")        .asDouble()     .get(0.0001);
+    robot_f_range = parameter("mpc.robot.f_range").asDoubleArray().get({0.0, 300.0}, 2, 0, 0.0, 10000.0);
+    robot_mu      = parameter("mpc.robot.mu")     .asDouble()     .get(0.6, 0.0, 10.0);
+    mpc_max_iter  = parameter("mpc.max_iter")     .asInt()        .get(100, 0, 1000);
+    mpc_alpha     = parameter("mpc.alpha")        .asDouble()     .get(0.0001, 0.0, 1.0);
     debug_log     = parameter("mpc.debug_log")    .asBool()       .get(false);
 
-    // Q-Matrix diagonal weights Θ(3), P(3), ω(3), v(3), g(1)
-    auto Q_weights_vec = parameter("mpc.Q_weights").asDoubleArray().getStrict();
-
-    if (!Q_weights_vec) LOG_RETURN_FALSE("DoubleArray parmeter mpc.Q_weights not set");
-    if (Q_weights_vec->size() != 13) LOG_RETURN_FALSE("parameter mpc.Q_weights.size (%zu) is not 13", Q_weights_vec->size());
-    q_weights = Eigen::Map<Vector13>(Q_weights_vec->data());
+    q_weights = Eigen::Map<Vector13>(parameter("mpc.Q_weights").asDoubleArray().get({0.25, 6.5, 10.0, 2.0, 2.0, 50.0, 0.0, 0.0, 0.3, 0.2, 0.2, 0.1, 0.0}, 13, 0, 0.0, 1000.0).data());
     
     return true;
 }

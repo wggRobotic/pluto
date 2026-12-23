@@ -5,7 +5,7 @@
 class CommandFilter : public Logger, ParameterSpace
 {
 public:
-    CommandFilter(std::shared_ptr<ParameterManager>& pm) : Logger("command_filter"), ParameterSpace(pm) {}
+    CommandFilter(std::shared_ptr<ParameterSpaceManager>& pm) : Logger("command_filter"), ParameterSpace(pm) {}
 
     struct
     {

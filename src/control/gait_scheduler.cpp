@@ -2,7 +2,8 @@
 
 void GaitScheduler::create()
 {
-    gait = GaitType::STAND;
+    gait = GAIT_STAND;
+    gait_name = "stand";
     last_time = 0;
     set_gait_duration(1.0);
     for (auto& leg : legs)
@@ -13,19 +14,42 @@ void GaitScheduler::create()
         leg.phase_start_time = 0;
         leg.phase_switch = false;
     }
+
+    auto gait_def_vec = parameterSpaceArray("gaits");
+    gait_defs.reserve(gait_def_vec.size());
+    gait_types_string = "stand"; gait_types_string.reserve(100);
+
+    for (auto& space : gait_def_vec)
+    {
+        gait_definition def;
+        auto name = space.parameter("name").asString().getStrict();
+        auto swing_duration = space.parameter("swing_duration").asDouble().getStrict(0.0, 1.0);
+        auto swing_offsets = space.parameter("swing_offsets").asDoubleArray().getStrict(4, 0, 0.0, 1.0);
+        
+        if (!name || !swing_duration || !swing_offsets) continue;
+        if (name->empty()) {Log("ERROR: Provided empty string as gait name"); continue;}
+
+        def.name = *name;
+        def.swing_duration = *swing_duration;
+        std::memcpy(def.swing_offsets, swing_offsets->data(), 4*sizeof(double));
+
+        gait_types_string.append(":"); gait_types_string.append(def.name);
+
+        gait_defs.emplace_back(std::move(def));
+    }
 }
 
 void GaitScheduler::set_gait_duration(double duration) {
     gait_duration = duration;
 
-    if (gait == GaitType::STAND)
+    if (gait == GAIT_STAND)
     {
         swing_time = 0.0;
         stance_time = 100000.0;
     }
     else
     {
-        swing_time = swing_lengths[gait] * duration;
+        swing_time = gait_defs[gait].swing_duration * duration;
         stance_time = duration - swing_time;
     }
 }
@@ -82,9 +106,17 @@ void GaitScheduler::plan_robot_trajectory(uint32_t length, double dt, RobotComma
     planned_trajectory[0] = current_rel;
 }
 
-void GaitScheduler::set_gait(GaitType target_gait)
+void GaitScheduler::set_gait(std::string name)
 {
-    gait = target_gait; set_gait_duration(gait_duration);
+    if (name == "stand") gait = GAIT_STAND;
+    else for (uint32_t i = 0; ; i++)
+    {
+        if (i == gait_defs.size()) return;
+        if (gait_defs[i].name == name) {gait = i; break;}
+    }
+
+    gait_name = name;
+    set_gait_duration(gait_duration);
 
     double all_swing_over = last_time;
 
@@ -98,10 +130,10 @@ void GaitScheduler::set_gait(GaitType target_gait)
     {
         double next_stance_time;
         if (legs[i].phase.stance)
-            legs[i].phase.duration = all_swing_over - legs[i].phase_start_time + gait_duration * swing_offsets[gait][i];
+            legs[i].phase.duration = all_swing_over - legs[i].phase_start_time + gait_duration * gait_defs[gait].swing_offsets[i];
         else
             legs[i].future_phases.push({
-                .duration = all_swing_over - (legs[i].phase_start_time + legs[i].phase.duration) + gait_duration * swing_offsets[gait][i],
+                .duration = all_swing_over - (legs[i].phase_start_time + legs[i].phase.duration) + gait_duration * gait_defs[gait].swing_offsets[i],
                 .stance = true
             });
     }

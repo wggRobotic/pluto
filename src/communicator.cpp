@@ -20,7 +20,7 @@ template <typename NodeType>
 class ROSCommunicator : public Communicator, Logger, ParameterSpace
 {
 public:
-    ROSCommunicator(const std::shared_ptr<ParameterManager> &pm, NodeType* node_external) : ParameterSpace(pm), node(node_external), Logger("ros_communicator")
+    ROSCommunicator(const std::shared_ptr<ParameterSpaceManager> &pm, NodeType* node_external) : ParameterSpace(pm), node(node_external), Logger("ros_communicator")
     {
         if (!node)
         {
@@ -29,18 +29,15 @@ public:
             node = node_obj.get();
         }
         
-        cmd_timeout = parameter("cmd_timeout").asDouble().get(0.5);
+        cmd_timeout = parameter("cmd_timeout").asDouble().get(0.5, 0.0, std::nullopt);
+        pub_debug_data = parameter("ros.pub_debug_data").asBool().get(true);
         
         description_sub = node->template create_subscription<std_msgs::msg::String>("robot_description", rclcpp::QoS(1).transient_local(), 
             [this](std_msgs::msg::String::ConstSharedPtr msg) {Log("Received description"); description.set(msg->data);}
         );
 
         gait_type_sub = node->template create_subscription<std_msgs::msg::String>("gait_mode", 1, 
-            [this](std_msgs::msg::String::ConstSharedPtr msg) {
-                     if (msg->data == "stand") gait_type.store(GaitType::STAND);
-                else if (msg->data == "trot")  gait_type.store(GaitType::TROT);
-                else if (msg->data == "walk")  gait_type.store(GaitType::WALK);
-            }
+            [this](std_msgs::msg::String::ConstSharedPtr msg) { gait_type.set(msg->data); }
         );
 
         gait_duration_sub = node->template create_subscription<std_msgs::msg::Float64>("gait_duration", 1, 
@@ -59,6 +56,15 @@ public:
             }
         );
         pose_msg.value.pose.position.z = parameter("initial_cmd_height").asDouble().get(0.18);
+
+        joint_state_pub = node->template create_publisher<sensor_msgs::msg::JointState>("joint_states", 1);
+
+        estimated_state_pub = node->template create_publisher<tf2_msgs::msg::TFMessage>("tf", 1);
+        estimated_state_msg.transforms.resize(1);
+
+        gait_types_pub = node->template create_publisher<std_msgs::msg::String>("available_gait_types", rclcpp::QoS(1).transient_local());
+
+        if (!pub_debug_data) return;
 
         gait_times_pub = node->template create_publisher<std_msgs::msg::Float64MultiArray>("debug/gait_times", 1);
         gait_times_msg.data.resize(4);
@@ -86,11 +92,6 @@ public:
 
         pdff.pos_msg.data.resize(12); pdff.vel_msg.data.resize(12); pdff.ff_torque_msg.data.resize(12); pdff.kp_msg.data.resize(12); pdff.kd_msg.data.resize(12);
 
-        joint_state_pub = node->template create_publisher<sensor_msgs::msg::JointState>("joint_states", 1);
-
-        estimated_state_pub = node->template create_publisher<tf2_msgs::msg::TFMessage>("tf", 1);
-        estimated_state_msg.transforms.resize(1);
-
         std::string swing_topics[] = {"FL", "FR", "BL", "BR"}; 
         for (uint32_t i = 0; i < 4; i++)
         {
@@ -103,17 +104,21 @@ public:
     std::thread spin_thread;
     std::shared_ptr<NodeType> node_obj;
     NodeType* node;
+    bool pub_debug_data;
 
     rclcpp::Subscription<std_msgs::msg::String>::SharedPtr description_sub;
     common::Atomic<std::string> description;
 
     rclcpp::Subscription<std_msgs::msg::String>::SharedPtr gait_type_sub; rclcpp::Subscription<std_msgs::msg::Float64>::SharedPtr gait_duration_sub;
-    std::atomic<int32_t> gait_type{GaitType::STAND}; std::atomic<double> gait_duration{1.0};
+    common::Atomic<std::string> gait_type; std::atomic<double> gait_duration{1.0};
 
     rclcpp::Subscription<geometry_msgs::msg::TwistStamped>::SharedPtr twist_sub;
     rclcpp::Subscription<geometry_msgs::msg::PoseStamped>::SharedPtr pose_sub;
     common::Atomic<geometry_msgs::msg::TwistStamped> twist_msg; common::Atomic<geometry_msgs::msg::PoseStamped> pose_msg;
     double cmd_timeout;
+
+    rclcpp::Publisher<std_msgs::msg::String>::SharedPtr gait_types_pub;
+    std_msgs::msg::String gait_types_msg;
 
     rclcpp::Publisher<std_msgs::msg::Float64MultiArray>::SharedPtr gait_times_pub;
     std_msgs::msg::Float64MultiArray gait_times_msg;
@@ -164,7 +169,7 @@ public:
     }
 
     virtual double get_gait_duration() override {return gait_duration.load();}
-    virtual GaitType get_gait_type() override {return (GaitType)gait_type.load();}
+    virtual std::string get_gait_type() override {return gait_type.get();}
 
     virtual RobotCommand get_cmd() override
     {
@@ -183,8 +188,14 @@ public:
         return cmd;
     }
 
-    virtual void pub_gait_times(std::array<double, 4>& times) override
+    virtual void pub_gait_types(const std::string& gait_types_string) override
     {
+        gait_types_msg.data = gait_types_string;
+        gait_types_pub->publish(gait_types_msg);
+    }
+
+    virtual void pub_gait_times(std::array<double, 4>& times) override
+    {   if (!pub_debug_data) return;
         for (uint32_t i = 0; i < 4; i++) gait_times_msg.data[i] = times[i];
 
         gait_times_pub->publish(gait_times_msg);
@@ -206,7 +217,7 @@ public:
     }
     
     virtual void pub_trajectories(std::array<LinearTrajectoryPoint, 4>& targets, std::array<LinearTrajectoryPoint, 4>& currents, double time) override
-    {
+    {   if (!pub_debug_data) return;
         target_trajectories_msg.header.stamp = current_trajectories_msg.header.stamp = rclcpp::Time((int64_t)(time * 1e9), RCL_SYSTEM_TIME);
 
         for (uint32_t i = 0; i < 4; i++)
@@ -220,7 +231,7 @@ public:
     }
 
     virtual void pub_mpc_data(std::array<Eigen::Vector3d, 4>& forces, uint32_t iteration_count, double frame_duration, double time) override
-    {
+    {   if (!pub_debug_data) return;
         mpc.ground_forces_msg.header.stamp = rclcpp::Time((int64_t)(time * 1e9), RCL_SYSTEM_TIME);
 
         for (uint32_t i = 0; i < 4; i++)
@@ -239,7 +250,7 @@ public:
     }
 
     virtual void pub_pd_values(std::array<joint_pd_values, 4>& pd_values, double time) override
-    {
+    {   if (!pub_debug_data) return;
         for (uint32_t l = 0; l < 4; l++) for (uint32_t j = 0; j < 3; j++)
         {
             pdff.pos_msg.data       [3*l+j] = pd_values[l].q_target[j];
@@ -304,7 +315,7 @@ public:
     }
 
     virtual void pub_sampled_swing_trajectory(uint32_t leg_i, const std::vector<Eigen::Vector3d>& trajectory) override
-    {
+    {   if (!pub_debug_data) return;
         swing_trajectories_msgs[leg_i].poses.resize(trajectory.size());
         for (uint32_t j = 0; j < trajectory.size(); j++)
         {
@@ -319,19 +330,19 @@ public:
 
 };
 
-std::shared_ptr<Communicator> Communicator::create_communicator(const std::shared_ptr<ParameterManager>& pm)
+std::shared_ptr<Communicator> Communicator::create_communicator(const std::shared_ptr<ParameterSpaceManager>& pm)
 {
     auto com = std::make_shared<ROSCommunicator<rclcpp::Node>>(pm, nullptr);
     com->spin_thread = std::thread([node = com->node_obj](){rclcpp::spin(node);});
     return com;
 }
 
-std::shared_ptr<Communicator> Communicator::create_communicator_from_ros2_node(const std::shared_ptr<ParameterManager>& pm, void* node)
+std::shared_ptr<Communicator> Communicator::create_communicator_from_ros2_node(const std::shared_ptr<ParameterSpaceManager>& pm, void* node)
 {
     return std::make_shared<ROSCommunicator<rclcpp::Node>>(pm, (rclcpp::Node*)node);
 }
 
-std::shared_ptr<Communicator> Communicator::create_communicator_from_ros2_lifecycle_node(const std::shared_ptr<ParameterManager>& pm, void* node)
+std::shared_ptr<Communicator> Communicator::create_communicator_from_ros2_lifecycle_node(const std::shared_ptr<ParameterSpaceManager>& pm, void* node)
 {
     return std::make_shared<ROSCommunicator<rclcpp_lifecycle::LifecycleNode>>(pm, (rclcpp_lifecycle::LifecycleNode*)node);
 }

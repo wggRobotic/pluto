@@ -8,9 +8,8 @@ bool FootTrajectoryController::create()
     param.jerk_rel = parameter("swing.jerk_rel").asDouble().get(150);
     param.stance_amplitude = parameter("stance_amplitude").asDouble().get(0.001);
 
-    auto base_pos = parameter("base_stance_position").asDoubleArray().getStrict();
-    if (!base_pos) LOG_RETURN_FALSE("ERROR: DoubleArray parameter 'base_foot_offsets' not set");
-    if (base_pos->size() != 2) LOG_RETURN_FALSE("ERROR: parameter 'base_foot_offsets'.size (%d) is not 2", base_pos->size());
+    auto base_pos = parameter("base_stance_position").asDoubleArray().getStrict(2, 0);
+    if (!base_pos) return false;
     for (uint32_t i = 0; i < 4; i++) base_positions[i] = Eigen::Vector3d((i/2 ? -1.0 : 1.0) * base_pos->at(0), (i%2 ? -1.0 : 1.0) * base_pos->at(1), 0);
 
     return true;

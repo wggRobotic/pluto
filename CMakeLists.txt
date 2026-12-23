@@ -22,11 +22,11 @@ find_package(urdfdom REQUIRED)
 
 add_library(pluto_control STATIC
     src/control/robot_config.cpp
-    src/control/leg_controller.cpp
+    src/control/mechanics_controller.cpp
     src/control/robot_state_estimator.cpp
+    src/control/gait_scheduler.cpp
 
     src/control/dynamic_walk_system/dynamic_walk_system.cpp
-    src/control/dynamic_walk_system/gait_scheduler.cpp
     src/control/dynamic_walk_system/swing_trajectory_controller.cpp
     src/control/dynamic_walk_system/mpc_controller.cpp
 

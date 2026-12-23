@@ -19,6 +19,7 @@ def main():
         "load_description_from_file" : False,
         "description_path" : "",
         "ros.description_wait_tries" : 3,
+        "ros.pub_debug_data" : True,
 
         "dynamic_system" : args.mpc,
         "static_walk.always_stance_pd" : True,
@@ -36,15 +37,38 @@ def main():
         "base_stance_position" : [0.15, 0.11],
 
         "planned_robot_trajectory.dt": 0.03,
-        "planned_robot_trajectory.length": 12,
+        "planned_robot_trajectory.length": 14,
 
         "initial_cmd_height" : 0.18,
 
         "cmd_bounds" : {
             "roll_max"    : 0.4, "pitch_max"      : 0.4,
             "height_max"  : 0.2,
-            "lin_vel_max" : 1.0, "ang_vel_max"    : 1.5
+            "lin_vel_max" : 1.0, "ang_vel_max"    : 3.5
         },
+
+        "gaits" : [
+            {
+                "name" : "walk",
+                "swing_offsets" : [0.25, 0.75, 0.0, 0.5],
+                "swing_duration" : 0.25,
+            },
+            {
+                "name" : "trot",
+                "swing_offsets" : [0.0, 0.5, 0.5, 0.0],
+                "swing_duration" : 0.5,
+            },
+            {
+                "name" : "pace",
+                "swing_offsets" : [0.0, 0.5, 0.0, 0.5],
+                "swing_duration" : 0.5,
+            },
+            {
+                "name" : "bound",
+                "swing_offsets" : [0.0, 0.0, 0.5, 0.5],
+                "swing_duration" : 0.25,
+            },
+        ],
 
         "pd" : {
             "natural_frequency" : 300.0,

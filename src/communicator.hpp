@@ -9,8 +9,9 @@ public:
     virtual std::string get_description() {return "";}
     virtual RobotCommand get_cmd() { return RobotCommand();}
     virtual double get_gait_duration() { return 1.0;}
-    virtual GaitType get_gait_type() {return GaitType::STAND;}
+    virtual std::string get_gait_type() {return "";}
 
+    virtual void pub_gait_types(const std::string& gait_types_string) {}
     virtual void pub_gait_times(std::array<double, 4>& times) {}
     virtual void pub_trajectories(std::array<LinearTrajectoryPoint, 4>& targets, std::array<LinearTrajectoryPoint, 4>& currents, double time) {}
     virtual void pub_mpc_data(std::array<Eigen::Vector3d, 4>& forces, uint32_t iteration_count, double frame_duration, double time) {}
@@ -21,7 +22,7 @@ public:
 
     virtual ~Communicator() {}
 
-    static std::shared_ptr<Communicator> create_communicator(const std::shared_ptr<ParameterManager>& pm);
-    static std::shared_ptr<Communicator> create_communicator_from_ros2_node(const std::shared_ptr<ParameterManager>& pm, void* node);
-    static std::shared_ptr<Communicator> create_communicator_from_ros2_lifecycle_node(const std::shared_ptr<ParameterManager>& pm, void* node);
+    static std::shared_ptr<Communicator> create_communicator(const std::shared_ptr<ParameterSpaceManager>& pm);
+    static std::shared_ptr<Communicator> create_communicator_from_ros2_node(const std::shared_ptr<ParameterSpaceManager>& pm, void* node);
+    static std::shared_ptr<Communicator> create_communicator_from_ros2_lifecycle_node(const std::shared_ptr<ParameterSpaceManager>& pm, void* node);
 };

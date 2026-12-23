@@ -1,6 +1,6 @@
-#include "leg_controller.hpp"
+#include "mechanics_controller.hpp"
 
-void LegController::update_mechanics(const std::array<leg_joint_frame, 4>& leg_joint_frames, const Eigen::Vector3d& gravity)
+void MechanicsController::update_mechanics(const std::array<leg_joint_frame, 4>& leg_joint_frames, const Eigen::Vector3d& gravity)
 {
     for (uint32_t leg_i = 0; leg_i < 4; leg_i++)
     {
@@ -150,7 +150,7 @@ double law_of_cosines_clamped(double l1, double l2, double b)
     return acos(std::clamp((l1*l1 + l2*l2 - b*b)/(2*l1*l2), -1.0, 1.0));
 };
 
-leg_joint_frame LegController::inverse_kinematics_bounded(uint32_t leg_i, LinearTrajectoryPoint& leg_ref)
+leg_joint_frame MechanicsController::inverse_kinematics_bounded(uint32_t leg_i, LinearTrajectoryPoint& leg_ref)
 {
     auto& leg = cfg->legs[leg_i];
 
@@ -228,7 +228,7 @@ leg_joint_frame LegController::inverse_kinematics_bounded(uint32_t leg_i, Linear
     return {q, q_dot, q_dotdot};
 }
 
-joint_pd_values LegController::calc_from_ground_force(uint32_t leg_i, Eigen::Vector3d ground_force)
+joint_pd_values MechanicsController::calc_from_ground_force(uint32_t leg_i, Eigen::Vector3d ground_force)
 {
     auto& mec  = mechanics[leg_i];
 
@@ -238,7 +238,7 @@ joint_pd_values LegController::calc_from_ground_force(uint32_t leg_i, Eigen::Vec
     return values;
 }
 
-joint_pd_values LegController::calc_from_swing_cartesian_pd(uint32_t leg_i, LinearTrajectoryPoint& leg_ref)
+joint_pd_values MechanicsController::calc_from_swing_cartesian_pd(uint32_t leg_i, LinearTrajectoryPoint& leg_ref)
 {
     auto& mec  = mechanics[leg_i];
 
@@ -256,7 +256,7 @@ joint_pd_values LegController::calc_from_swing_cartesian_pd(uint32_t leg_i, Line
     return values;
 }
 
-joint_pd_values LegController::calc_for_swing_joint_pd(uint32_t leg_i, leg_joint_frame& leg_ref)
+joint_pd_values MechanicsController::calc_for_swing_joint_pd(uint32_t leg_i, leg_joint_frame& leg_ref)
 {
     auto& mec  = mechanics[leg_i];
 
@@ -271,7 +271,7 @@ joint_pd_values LegController::calc_for_swing_joint_pd(uint32_t leg_i, leg_joint
     return values;
 }
 
-joint_pd_values LegController::calc_for_stance_joint_pd(uint32_t leg_i, leg_joint_frame& leg_ref)
+joint_pd_values MechanicsController::calc_for_stance_joint_pd(uint32_t leg_i, leg_joint_frame& leg_ref)
 {
     joint_pd_values values;
     values.q_target = leg_ref.q;
@@ -283,20 +283,16 @@ joint_pd_values LegController::calc_for_stance_joint_pd(uint32_t leg_i, leg_join
     return values;
 } 
 
-bool LegController::create()
+bool MechanicsController::create()
 {
     natural_frequency = parameter("pd.natural_frequency").asDouble().get(180.0);
     damping_ratio = parameter("pd.damping_ratio").asDouble().get(1.0);
 
-    auto stance_kp_vec = parameter("pd.stance_kp").asDoubleArray().get({});
-    auto stance_kd_vec = parameter("pd.stance_kd").asDoubleArray().get({});
+    auto stance_kp_vec = parameter("pd.stance_kp").asDoubleArray().get({100, 80, 30}, 3, 0, 0.0, 500.0);
+    auto stance_kd_vec = parameter("pd.stance_kd").asDoubleArray().get({0.08, 0.08, 0.08}, 3, 0, 0.0, 50.0);
 
-    if (stance_kp_vec.size() < 3) stance_kp = Eigen::Vector3d(100, 80, 30);
-    else stance_kp = Eigen::Vector3d(stance_kp_vec[0], stance_kp_vec[1], stance_kp_vec[2]);
-
-    if (stance_kd_vec.size() < 3) stance_kd = Eigen::Vector3d(0.08, 0.08, 0.08);
-    else stance_kd = Eigen::Vector3d(stance_kd_vec[0], stance_kd_vec[1], stance_kd_vec[2]);
-
+    stance_kp = Eigen::Vector3d(stance_kp_vec[0], stance_kp_vec[1], stance_kp_vec[2]);
+    stance_kd = Eigen::Vector3d(stance_kd_vec[0], stance_kd_vec[1], stance_kd_vec[2]);
 
     return true;
 }

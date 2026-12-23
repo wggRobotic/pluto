@@ -5,18 +5,11 @@
 struct TrajectoryPoint
 {
     Sophus::SE3d pose;
-    Eigen::Vector3d lin_vel{0,0,0}, lin_acc{0,0,0};
-    Eigen::Vector3d ang_vel{0,0,0}, ang_acc{0,0,0};
+    Eigen::Vector3d lin_vel = Eigen::Vector3d::Zero(), lin_acc = Eigen::Vector3d::Zero();
+    Eigen::Vector3d ang_vel = Eigen::Vector3d::Zero(), ang_acc = Eigen::Vector3d::Zero();
 };
 
-struct LinearTrajectoryPoint { Eigen::Vector3d pos{0,0,0}, vel{0,0,0}, acc{0,0,0}; };
-
-enum GaitType
-{
-    STAND = 0,
-    WALK = 1,
-    TROT = 2,
-};
+struct LinearTrajectoryPoint { Eigen::Vector3d pos = Eigen::Vector3d::Zero(), vel = Eigen::Vector3d::Zero(), acc = Eigen::Vector3d::Zero(); };
 
 struct LegPhaseTarget
 {

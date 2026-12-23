@@ -24,10 +24,10 @@ struct robot_mass_state
     Eigen::Matrix3d inertia;
 };
 
-class LegController : public Logger, ParameterSpace
+class MechanicsController : public Logger, ParameterSpace
 {
 public:
-    LegController(std::shared_ptr<ParameterManager>& pm, RobotConfig* robot_cfg) : Logger("leg_controller"), ParameterSpace(pm), cfg(robot_cfg) {}
+    MechanicsController(std::shared_ptr<ParameterSpaceManager>& pm, RobotConfig* robot_cfg) : Logger("leg_controller"), ParameterSpace(pm), cfg(robot_cfg) {}
 
     RobotConfig* cfg;
     double natural_frequency, damping_ratio;

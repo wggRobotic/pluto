@@ -7,10 +7,10 @@
 class SwingTrajectoryController : public Logger, ParameterSpace
 {
 public:
-    SwingTrajectoryController(std::shared_ptr<ParameterManager>& pm, Communicator* com) : Logger("swing_trajectory_controller"), ParameterSpace(pm), com(com) {}
+    SwingTrajectoryController(std::shared_ptr<ParameterSpaceManager>& pm, Communicator* com) : Logger("swing_trajectory_controller"), ParameterSpace(pm), com(com) {}
 
     bool create();
-    Eigen::Vector3d plan(double start_time, const Eigen::Vector3d& start, double end_time, double stance_duration, uint32_t leg_i, const Eigen::Vector3d& twist);
+    Eigen::Vector3d plan(double start_time, const Eigen::Vector3d& start, double end_time, double stance_duration, uint32_t leg_i, const Eigen::Vector3d& twist, const Eigen::Vector3d& current_vel);
     LinearTrajectoryPoint eval(double t, uint32_t leg_i);
     
     struct {double T_0_rel, T_1_rel, jerk_rel, height;} param;

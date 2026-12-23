@@ -1,7 +1,7 @@
 #pragma once
 
 #include "common.hpp"
-#include "leg_controller.hpp"
+#include "mechanics_controller.hpp"
 
 using Matrix12x12 = Eigen::Matrix<double, 12, 12>;
 using Matrix18x3  = Eigen::Matrix<double, 18, 3>;
@@ -15,7 +15,7 @@ using Vector28    = Eigen::Matrix<double, 28, 1>;
 class RobotStateEstimator : public Logger, ParameterSpace
 {
 public:
-    RobotStateEstimator(std::shared_ptr<ParameterManager>& pm, RobotConfig* robot_cfg) : Logger("state_estimator"), ParameterSpace(pm), cfg(robot_cfg) {}
+    RobotStateEstimator(std::shared_ptr<ParameterSpaceManager>& pm, RobotConfig* robot_cfg) : Logger("state_estimator"), ParameterSpace(pm), cfg(robot_cfg) {}
 
     bool create();
     TrajectoryPoint estimate_state(TrajectoryPoint& body_imu_data, leg_mechanics (&mechanics)[4], std::array<double, 4>& contact_trusts, double time);

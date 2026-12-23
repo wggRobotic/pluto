@@ -6,7 +6,7 @@
 class FootTrajectoryController : public Logger, ParameterSpace
 {
 public:
-    FootTrajectoryController(std::shared_ptr<ParameterManager>& pm) : Logger("foot_trajectory_controller"), ParameterSpace(pm) {}
+    FootTrajectoryController(std::shared_ptr<ParameterSpaceManager>& pm) : Logger("foot_trajectory_controller"), ParameterSpace(pm) {}
 
     struct {double T_0_rel, T_1_rel, jerk_rel, height, stance_amplitude;} param;
     Eigen::Vector3d base_positions[4];

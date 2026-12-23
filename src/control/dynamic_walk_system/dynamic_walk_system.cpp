@@ -45,6 +45,7 @@ bool DynamicWalkSystem::create()
     
     cmd_filter.create();
 
+    com->pub_gait_types(gait_scheduler.gait_types_string);
     return true;
 }
 
@@ -99,10 +100,10 @@ std::array<joint_pd_values, 4> DynamicWalkSystem::step(JointStates& js)
     RobotCommand cmd = cmd_filter.filter_cmd(com->get_cmd());
     {
         double gait_duration = com->get_gait_duration();
-        GaitType gait_type = com->get_gait_type();
+        std::string gait_type = com->get_gait_type();
 
         if (gait_duration >= 0.1 && gait_duration <= 4.0 && gait_scheduler.gait_duration != gait_duration) gait_scheduler.set_gait_duration(gait_duration);
-        if (gait_scheduler.gait != gait_type) gait_scheduler.set_gait(gait_type);
+        if (gait_scheduler.gait_name != gait_type) gait_scheduler.set_gait(gait_type);
     }
     
     gait_scheduler.frame(js.time);
@@ -148,7 +149,7 @@ std::array<joint_pd_values, 4> DynamicWalkSystem::step(JointStates& js)
     rel_current_state.pose.translation().x() = -stance_foot_sum.x() / stance_foot_count;
     rel_current_state.pose.translation().y() = -stance_foot_sum.y() / stance_foot_count;
 
-    gait_scheduler.plan_robot_trajectory(robot_trajectory_length, robot_trajectory_dt, cmd, gait_scheduler.gait == GaitType::STAND ? rel_current_state : aligned_state);
+    gait_scheduler.plan_robot_trajectory(robot_trajectory_length, robot_trajectory_dt, cmd, gait_scheduler.gait == GAIT_STAND ? rel_current_state : aligned_state);
     std::array<joint_pd_values, 4> pd_values;
 
     for (uint32_t i = 0; i < 4; i++)
@@ -160,7 +161,8 @@ std::array<joint_pd_values, 4> DynamicWalkSystem::step(JointStates& js)
             frame.phase_targets[i].swing_target = swing_controller.plan(
                 gait_scheduler.legs[i].phase_start_time, frame.current_foot_states[i].pos,
                 frame.phase_targets[i].end_time, gait_scheduler.legs[i].future_phases.front().duration,
-                i, Eigen::Vector3d(cmd.lin_x, cmd.lin_y, cmd.ang_z)
+                i, Eigen::Vector3d(cmd.lin_x, cmd.lin_y, cmd.ang_z),
+                Eigen::Vector3d(aligned_state.lin_vel.x(), aligned_state.lin_vel.y(), aligned_state.lin_vel.z())
             );
         }
 

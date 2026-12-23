@@ -13,10 +13,10 @@
 namespace pluto_controllers
 {
 
-class ParameterManagerROS : public ParameterManager
+class ParameterSpaceManagerROS : public ParameterSpaceManager
 {
 public:
-    ParameterManagerROS(rclcpp_lifecycle::LifecycleNode* node) : node(node) {}
+    ParameterSpaceManagerROS(rclcpp_lifecycle::LifecycleNode* node) : ParameterSpaceManager(""), node(node) {}
 
     virtual bool get_parameter(const std::string& name, uint32_t type, Parameter& param) {
         
@@ -43,7 +43,7 @@ public:
 
                 case PARAMETER_INT_ARRAY:
                 if (p.get_type() == rclcpp::ParameterType::PARAMETER_INTEGER_ARRAY)
-                    {auto arr = p.as_integer_array(); param.IntArray.clear(); param.IntArray.reserve(arr.size()); for (auto x : arr) param.IntArray.push_back(x); return true; }
+                    {param.IntArray = p.as_integer_array(); }
                     return false;
 
                 case PARAMETER_DOUBLE:
@@ -86,7 +86,7 @@ public:
 
     controller_interface::CallbackReturn on_configure(const rclcpp_lifecycle::State& previous_state) override
     {
-        pm = std::make_shared<ParameterManagerROS>(get_node().get());
+        pm = std::make_shared<ParameterSpaceManagerROS>(get_node().get());
         com = Communicator::create_communicator_from_ros2_lifecycle_node(pm, get_node().get());
 
         get_node()->declare_parameter<bool>("dynamic_system", false);
@@ -308,7 +308,7 @@ private:
     std::shared_ptr<Communicator> com;
 
     rclcpp::Subscription<sensor_msgs::msg::Imu>::SharedPtr imu_sub;
-    std::shared_ptr<ParameterManagerROS> pm;
+    std::shared_ptr<ParameterSpaceManagerROS> pm;
 
     struct
     {
