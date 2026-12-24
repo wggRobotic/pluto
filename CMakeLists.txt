@@ -29,6 +29,7 @@ add_library(pluto_control STATIC
     src/control/dynamic_walk_system/dynamic_walk_system.cpp
     src/control/dynamic_walk_system/swing_trajectory_controller.cpp
     src/control/dynamic_walk_system/mpc_controller.cpp
+    src/control/dynamic_walk_system/foot_contact_estimator.cpp
 
     src/control/static_walk_system/static_walk_system.cpp
     src/control/static_walk_system/foot_trajectory_controller.cpp

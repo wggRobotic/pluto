@@ -673,20 +673,6 @@ void ShowImage(mj::SimulateMod* sim, mjrRect viewport, const unsigned char* imag
   mjr_drawPixels(image, nullptr, viewport, &sim->platform_ui->mjr_context());
 }
 
-// load state from history buffer
-static void LoadScrubState(mj::SimulateMod* sim) {
-  // get index into circular buffer
-  int i = (sim->scrub_index + sim->history_cursor_) % sim->nhistory_;
-  i     = (i + sim->nhistory_) % sim->nhistory_;
-
-  // load state
-  mjtNum* state = &sim->history_[i * sim->state_size_];
-  mj_setState(sim->m_, sim->d_, state, mjSTATE_INTEGRATION);
-
-  // call forward dynamics
-  mj_forward(sim->m_, sim->d_);
-}
-
 // update an entire section of ui0
 static void mjui0_update_section(mj::SimulateMod* sim, int section) {
   mjui_update(section, -1, &sim->ui0, &sim->uistate, &sim->platform_ui->mjr_context());
@@ -1745,7 +1731,6 @@ void UiEvent(mjuiState* state) {
           break;
 
         case 3:  // Reload
-          sim->uiloadrequest.fetch_add(1);
           break;
 
         case 4:  // Align
@@ -1769,7 +1754,7 @@ void UiEvent(mjuiState* state) {
         case 12:  // History scrubber
           sim->run = 0;
 
-          sim->pending_.load_from_history = true;
+          sim->pending_.load_stored_state = true;
           mjui0_update_section(sim, SECT_SIMULATION);
           break;
       }
@@ -1923,11 +1908,11 @@ void UiEvent(mjuiState* state) {
 
           if (sim->run)
           {
-            sim->scrub_index = 0;  // reset scrubber
+            sim->new_scrub_index = 0;  // reset scrubber
 
             // Added
-            sim->pending_.load_from_history = true;
-            mjui0_update_section(sim, SECT_SIMULATION);
+            sim->pending_.load_stored_state = true;
+
             UpdateProfiler(sim, sim->m_, sim->d_);
             UpdateSensor(sim, sim->m_, sim->d_);
             UpdateSettings(sim, sim->m_);
@@ -1939,10 +1924,11 @@ void UiEvent(mjuiState* state) {
 
       case mjKEY_RIGHT:  // step forward
         if (!sim->is_passive_ && sim->m_ && !sim->run) {
-          // currently in scrubber: increment scrub, load state, update slider UI
-          if (sim->scrub_index < 0) {
-            sim->scrub_index++;
-            sim->pending_.load_from_history = true;
+
+          if (sim->scrub_index < 0)
+          {
+            sim->new_scrub_index = sim->scrub_index+1;
+            sim->pending_.load_stored_state = true;
             mjui0_update_section(sim, SECT_SIMULATION);
 
             UpdateProfiler(sim, sim->m_, sim->d_);
@@ -1960,8 +1946,8 @@ void UiEvent(mjuiState* state) {
           sim->run = 0;
 
           // decrement scrub, load state
-          sim->scrub_index                = mjMAX(sim->scrub_index - 1, 1 - sim->nhistory_);
-          sim->pending_.load_from_history = true;
+          sim->new_scrub_index            = mjMAX(sim->scrub_index - 1, -sim->nhistory_);
+          sim->pending_.load_stored_state = true;
 
           // update slider UI, profiler, sensor
           mjui0_update_section(sim, SECT_SIMULATION);
@@ -2137,14 +2123,6 @@ void UiEvent(mjuiState* state) {
     return;
   }
 
-  // Dropped files
-  if (state->type == mjEVENT_FILESDROP && state->dropcount > 0 && !sim->is_passive_) {
-    while (sim->droploadrequest.load()) {}
-    mju::strcpy_arr(sim->dropfilename, state->droppaths[0]);
-    sim->droploadrequest.store(true);
-    return;
-  }
-
   // Redraw
   if (state->type == mjEVENT_REDRAW) {
     sim->Render();
@@ -2301,7 +2279,9 @@ void SimulateMod::Sync(bool state_only) {
     update_profiler = true;
     update_sensor   = true;
     scrub_index     = 0;
+    new_scrub_index = 0;
     pending_.reset  = false;
+    did_reset = true;
 
     pending_.ui_update_simulation = true;
   }
@@ -2318,12 +2298,29 @@ void SimulateMod::Sync(bool state_only) {
     pending_.copy_key_full_precision = false;
   }
 
-  if (pending_.load_from_history) {
-    LoadScrubState(this);
+  if (pending_.load_stored_state && scrub_index != new_scrub_index) {
+
+    if (new_scrub_index < 0)
+    {
+      if (scrub_index == 0) mj_getState(m_, d_, current_stored_state_.data(), mjSTATE_INTEGRATION);
+
+      // get index into circular buffer
+      int i = ((new_scrub_index + 1) + history_cursor_) % nhistory_;
+      i     = (i + nhistory_) % nhistory_;
+
+      // load state
+      mj_setState(m_, d_, &history_[i * state_size_], mjSTATE_INTEGRATION);
+    }
+    else mj_setState(m_, d_, current_stored_state_.data(), mjSTATE_INTEGRATION);
+
+    scrub_index = new_scrub_index;
+
+    // call forward dynamics
+    mj_forward(m_, d_);
+
     update_profiler            = true;
     update_sensor              = true;
-    pending_.load_from_history = false;
-  }
+  } pending_.load_stored_state = false;
 
   if (pending_.load_key) {
     mj_resetDataKeyframe(m_, d_, this->key);
@@ -2632,9 +2629,15 @@ void SimulateMod::LoadOnRenderThread() {
 
     // allocate history buffer, reset cursor and UI slider
     history_.clear();
+    current_stored_state_.clear();
     history_.resize(nhistory_ * state_size_);
+    current_stored_state_.resize(state_size_);
+    
     history_cursor_ = 0;
     scrub_index     = 0;
+    new_scrub_index = 0;
+    did_reset = true;
+    pending_.load_stored_state = false;
 
     // fill buffer with initial state
     mj_getState(this->m_, this->d_, history_.data(), mjSTATE_INTEGRATION);
@@ -2702,8 +2705,8 @@ void SimulateMod::LoadOnRenderThread() {
   this->ui0.sect[SECT_SIMULATION].item[6].slider.divisions = mjMAX(1, this->m_->nkey - 1);
 
   // set scrubber range and divisions
-  this->ui0.sect[SECT_SIMULATION].item[12].slider.range[0]  = 1 - nhistory_;
-  this->ui0.sect[SECT_SIMULATION].item[12].slider.divisions = nhistory_;
+  this->ui0.sect[SECT_SIMULATION].item[12].slider.range[0]  = -nhistory_;
+  this->ui0.sect[SECT_SIMULATION].item[12].slider.divisions = nhistory_+1;
 
   // detect image sensors for visualization
   DetectImageSensors(this, this->m_);
@@ -2950,22 +2953,13 @@ void SimulateMod::Render() {
                 &this->platform_ui->mjr_context());
   }
 
-  // get desired and actual percent-of-real-time
-  float desiredRealtime = this->percentRealTime[this->real_time_index];
-  float actualRealtime  = 100 / this->measured_slowdown;
-
-  // if running, check for misalignment of more than 10%
-  float realtime_offset = mju_abs(actualRealtime - desiredRealtime);
-  bool  misaligned      = this->run && realtime_offset > 0.1 * desiredRealtime;
-
   // make realtime overlay label
   char rtlabel[30] = {'\0'};
   {
     // print desired realtime
-    int labelsize = std::snprintf(rtlabel, sizeof(rtlabel), "%g%%", desiredRealtime);
+    int labelsize = std::snprintf(rtlabel, sizeof(rtlabel), "%g%%", percentRealTime[this->real_time_index]);
 
-    // if misaligned, append to label
-    std::snprintf(rtlabel + labelsize, sizeof(rtlabel) - labelsize, " (%-4.1f%%)", actualRealtime);
+    std::snprintf(rtlabel + labelsize, sizeof(rtlabel) - labelsize, " (%-4.1f%%)", measured_time);
   }
 
   // show real-time overlay
@@ -3131,11 +3125,7 @@ void SimulateMod::RenderLoop() {
       const MutexLock lock(this->mtx);
 
       // load model (not on first pass, to show "loading" label)
-      if (this->loadrequest == 1) {
-        this->LoadOnRenderThread();
-      } else if (this->loadrequest == 2) {
-        this->loadrequest = 1;
-      }
+      if (this->loadrequest > 0) this->LoadOnRenderThread();
 
       // poll and handle events
       this->platform_ui->PollEvents();

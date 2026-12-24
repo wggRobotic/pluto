@@ -56,7 +56,7 @@ def main():
             {
                 "name" : "trot",
                 "swing_offsets" : [0.0, 0.5, 0.5, 0.0],
-                "swing_duration" : 0.5,
+                "swing_duration" : 0.4,
             },
             {
                 "name" : "pace",
@@ -95,9 +95,9 @@ def main():
 
             "Q_weights": [
                 0.25, 6.5, 10.0,  # roll pitch yaw 
-                2.0,  2.0, 50.0,  # x y z
+                40.0, 40.0, 50.0,  # x y z
                 0.0,  0.0, 0.3,   # roll- pitch- yaw- velocity
-                0.2,  0.2, 0.1,   # x- y- z- velocity
+                2.0,  2.0, 0.1,   # x- y- z- velocity
                 0.0 # g (gravity state) - constant
             ]
         },
@@ -113,16 +113,41 @@ def main():
             ],
     
             # control loop simulation
-            "imu_frequency" : 100.0,
             "dt" : 0.0001,
-            "mpc_rate" : 2,
 
-            "steps_read_to_write" : 10,
-            "steps_post_write" : 10,
-            "time_per_frame" : 0.01,
-            "time_per_click" : 0.01,
+            "steps" : {
+                "history_save_period" : 20,
+                "physics_frame_basis" : 100,
+                "click_frame_basis" : 100,
 
-            "slowdown_measure_time" : 0.2,
+                # with delay
+                # "imu_period" : 100,
+                # "imu_delay" : 10,
+
+                # "motor_feedback_delay" : 20,
+                # "control_frame_delay" : 4,
+                # "motor_command_delay" : 20,
+                # "motor_loop_period" : 100,
+
+                # "mpc_loop_period" : 100,
+                # "mpc_base_delay" : 5,
+                # "mpc_iteration_delay" : 10,
+
+                # without delay
+                "imu_period" : 100,
+                "imu_delay" : 0,
+
+                "motor_feedback_delay" : 0,
+                "control_frame_delay" : 0,
+                "motor_command_delay" : 0,
+                "motor_loop_period" : 50,
+
+                "mpc_loop_period" : 100,
+                "mpc_base_delay" : 0,
+                "mpc_iteration_delay" : 0, 
+            },
+
+            "timing_measure_duration" : 0.2,
         }        
     })
 

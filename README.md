@@ -111,7 +111,7 @@ Run `rviz2 -d config/pluto.rviz` to visualize robot state, its (estimated) frame
 
 ### Subscriptions
 
-<span style="font-size: 12px;">
+<sub>
 
 | Topic | Type | Info | 
 |-|-|-|
@@ -120,16 +120,15 @@ Run `rviz2 -d config/pluto.rviz` to visualize robot state, its (estimated) frame
 |`gait_duration`|`std_msgs/msg/Float64`| duration of one gait period|
 |`gait_mode`|`std_msgs/msg/String`| locomotion mode, e.g. stand, walk, trot|
 
-</span>
-
-
+</sub>
 
 ### Publishers
 
-<span style="font-size: 12px;">
+<sub>
 
 | Topic | Type | Info | 
 |-|-|-|
+|`available_gait_types`|`std_msgs/msg/String`|list of supported gait modes, delimited by double colons|
 |`debug/gait_times`|`std_msgs/msg/Float64MultiArray`|current time of legs in gait periods, only for static walk|
 |`debug/swing_paths/(FL, FR, BL, BR)`|`nav_msgs/msg/Path`|sampled planned swing trajectory paths, only for dynamic walk|
 |`debug/target_foot_trajectories`|`trajectory_msgs/msg/MultiDOFJointTrajectory`|target foot motion in base_link frame|
@@ -145,4 +144,4 @@ Run `rviz2 -d config/pluto.rviz` to visualize robot state, its (estimated) frame
 |`joint_states`|`sensor_msgs/msg/JointState`|current joint angles for robot state publisher|
 |`/tf`|`tf2_msgs/msg/TFMessage`|frame transforms (chassis -> base_link and base_link -> world_estimate)|
 
-</span>
+</sub>

@@ -5,9 +5,6 @@ Panels:
     Property Tree Widget:
       Expanded:
         - /Global Options1
-        - /Status1
-        - /Grid1
-        - /Pose1/Topic1
         - /RobotModel1/Mass Properties1
         - /RobotModel1/Description Topic1
       Splitter Ratio: 0.5
@@ -51,26 +48,6 @@ Visualization Manager:
       Plane Cell Count: 100
       Reference Frame: world_estimate
       Value: true
-    - Alpha: 1
-      Axes Length: 1
-      Axes Radius: 0.10000000149011612
-      Class: rviz_default_plugins/Pose
-      Color: 255; 25; 0
-      Enabled: true
-      Head Length: 0.30000001192092896
-      Head Radius: 0.10000000149011612
-      Name: Pose
-      Shaft Length: 1
-      Shaft Radius: 0.05000000074505806
-      Shape: Arrow
-      Topic:
-        Depth: 5
-        Durability Policy: Volatile
-        Filter size: 10
-        History Policy: Keep Last
-        Reliability Policy: Best Effort
-        Value: /pose
-      Value: true
     - Class: rviz_default_plugins/TF
       Enabled: true
       Filter (blacklist): ""
@@ -78,45 +55,45 @@ Visualization Manager:
       Frame Timeout: 999999
       Frames:
         All Enabled: true
-        BL_hip_link:
+        BL_hip_segment:
           Value: true
-        BL_paw_link:
+        BL_outer_paw:
           Value: true
-        BL_paw_outer_link:
+        BL_paw:
           Value: true
-        BL_shin_link:
+        BL_shin_segment:
           Value: true
-        BL_thigh_link:
+        BL_thigh_segment:
           Value: true
-        BR_hip_link:
+        BR_hip_segment:
           Value: true
-        BR_paw_link:
+        BR_outer_paw:
           Value: true
-        BR_paw_outer_link:
+        BR_paw:
           Value: true
-        BR_shin_link:
+        BR_shin_segment:
           Value: true
-        BR_thigh_link:
+        BR_thigh_segment:
           Value: true
-        FL_hip_link:
+        FL_hip_segment:
           Value: true
-        FL_paw_link:
+        FL_outer_paw:
           Value: true
-        FL_paw_outer_link:
+        FL_paw:
           Value: true
-        FL_shin_link:
+        FL_shin_segment:
           Value: true
-        FL_thigh_link:
+        FL_thigh_segment:
           Value: true
-        FR_hip_link:
+        FR_hip_segment:
           Value: true
-        FR_paw_link:
+        FR_outer_paw:
           Value: true
-        FR_paw_outer_link:
+        FR_paw:
           Value: true
-        FR_shin_link:
+        FR_shin_segment:
           Value: true
-        FR_thigh_link:
+        FR_thigh_segment:
           Value: true
         base_link:
           Value: true
@@ -143,29 +120,29 @@ Visualization Manager:
         world_estimate:
           base_link:
             chassis:
-              BL_hip_link:
-                BL_thigh_link:
-                  BL_shin_link:
-                    BL_paw_link:
-                      BL_paw_outer_link:
+              BL_hip_segment:
+                BL_thigh_segment:
+                  BL_shin_segment:
+                    BL_paw:
+                      BL_outer_paw:
                         {}
-              BR_hip_link:
-                BR_thigh_link:
-                  BR_shin_link:
-                    BR_paw_link:
-                      BR_paw_outer_link:
+              BR_hip_segment:
+                BR_thigh_segment:
+                  BR_shin_segment:
+                    BR_paw:
+                      BR_outer_paw:
                         {}
-              FL_hip_link:
-                FL_thigh_link:
-                  FL_shin_link:
-                    FL_paw_link:
-                      FL_paw_outer_link:
+              FL_hip_segment:
+                FL_thigh_segment:
+                  FL_shin_segment:
+                    FL_paw:
+                      FL_outer_paw:
                         {}
-              FR_hip_link:
-                FR_thigh_link:
-                  FR_shin_link:
-                    FR_paw_link:
-                      FR_paw_outer_link:
+              FR_hip_segment:
+                FR_thigh_segment:
+                  FR_shin_segment:
+                    FR_paw:
+                      FR_outer_paw:
                         {}
               connector_back:
                 rear:
@@ -191,50 +168,50 @@ Visualization Manager:
       Enabled: true
       Links:
         All Links Enabled: true
-        BL_hip_link:
+        BL_hip_segment:
           Alpha: 1
           Show Axes: false
           Show Trail: false
           Value: true
-        BL_paw_link:
+        BL_outer_paw:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+        BL_paw:
           Alpha: 1
           Show Axes: false
           Show Trail: false
           Value: true
-        BL_paw_outer_link:
-          Alpha: 1
-          Show Axes: false
-          Show Trail: false
-        BL_shin_link:
+        BL_shin_segment:
           Alpha: 1
           Show Axes: false
           Show Trail: false
           Value: true
-        BL_thigh_link:
+        BL_thigh_segment:
           Alpha: 1
           Show Axes: false
           Show Trail: false
           Value: true
-        BR_hip_link:
+        BR_hip_segment:
           Alpha: 1
           Show Axes: false
           Show Trail: false
           Value: true
-        BR_paw_link:
+        BR_outer_paw:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+        BR_paw:
           Alpha: 1
           Show Axes: false
           Show Trail: false
           Value: true
-        BR_paw_outer_link:
-          Alpha: 1
-          Show Axes: false
-          Show Trail: false
-        BR_shin_link:
+        BR_shin_segment:
           Alpha: 1
           Show Axes: false
           Show Trail: false
           Value: true
-        BR_thigh_link:
+        BR_thigh_segment:
           Alpha: 1
           Show Axes: false
           Show Trail: false
@@ -242,50 +219,50 @@ Visualization Manager:
         Expand Joint Details: false
         Expand Link Details: false
         Expand Tree: false
-        FL_hip_link:
+        FL_hip_segment:
           Alpha: 1
           Show Axes: false
           Show Trail: false
           Value: true
-        FL_paw_link:
+        FL_outer_paw:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+        FL_paw:
           Alpha: 1
           Show Axes: false
           Show Trail: false
           Value: true
-        FL_paw_outer_link:
-          Alpha: 1
-          Show Axes: false
-          Show Trail: false
-        FL_shin_link:
+        FL_shin_segment:
           Alpha: 1
           Show Axes: false
           Show Trail: false
           Value: true
-        FL_thigh_link:
+        FL_thigh_segment:
           Alpha: 1
           Show Axes: false
           Show Trail: false
           Value: true
-        FR_hip_link:
+        FR_hip_segment:
           Alpha: 1
           Show Axes: false
           Show Trail: false
           Value: true
-        FR_paw_link:
+        FR_outer_paw:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+        FR_paw:
           Alpha: 1
           Show Axes: false
           Show Trail: false
           Value: true
-        FR_paw_outer_link:
-          Alpha: 1
-          Show Axes: false
-          Show Trail: false
-        FR_shin_link:
+        FR_shin_segment:
           Alpha: 1
           Show Axes: false
           Show Trail: false
           Value: true
-        FR_thigh_link:
+        FR_thigh_segment:
           Alpha: 1
           Show Axes: false
           Show Trail: false

@@ -6,6 +6,7 @@
 #include "swing_trajectory_controller.hpp"
 #include "../robot_state_estimator.hpp"
 #include "../command_filter.hpp"
+#include "foot_contact_estimator.hpp"
 #include "communicator.hpp"
 
 class DynamicWalkSystem : public Logger, ParameterSpace
@@ -14,13 +15,13 @@ public:
     DynamicWalkSystem(std::shared_ptr<ParameterSpaceManager> pm, std::shared_ptr<Communicator> communicator)
       : Logger("dynamic_walk_system"), ParameterSpace(pm), cfg(pm), com(communicator),
         gait_scheduler(pm), mpc_controller(pm), leg_controller(pm, &cfg),
-        swing_controller(pm, com.get()), state_estimator(pm, &cfg), cmd_filter(pm) {}
+        swing_controller(pm, com.get()), state_estimator(pm, &cfg), contact_estimator(pm), cmd_filter(pm) {}
 
     bool create();
 
     void copy_to_mpc();
     void copy_from_mpc();
-    void run_mpc();
+    uint32_t run_mpc();
 
     std::array<joint_pd_values, 4> step(JointStates& js);
 
@@ -36,6 +37,7 @@ public:
     MechanicsController leg_controller;
     SwingTrajectoryController swing_controller;
     RobotStateEstimator state_estimator;
+    FootContactEstimator contact_estimator;
     CommandFilter cmd_filter;
 
     struct

@@ -1,3 +1,5 @@
+// Adapted version of mujoco's simulate app
+
 // Copyright 2021 DeepMind Technologies Limited
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -96,6 +98,9 @@ class SimulateMod {
   // constants
   static constexpr int kMaxFilenameLength = 1000;
 
+  // flag set by the gui and unset by the physics loop to synchronize resets
+  bool did_reset = true;
+
   // whether the viewer is operating in passive mode, where it cannot assume
   // that it has exclusive access to mjModel, mjData, and various mjv objects
   bool is_passive_ = false;
@@ -129,6 +134,7 @@ class SimulateMod {
   std::vector<std::string> equality_names_;
 
   std::vector<mjtNum> history_;  // history buffer (nhistory x state_size)
+  std::vector<mjtNum> current_stored_state_;  // last state before step into history
 
   // mjModel and mjData fields that can be modified by the user through the GUI
   std::vector<mjtNum>  qpos_;
@@ -163,7 +169,7 @@ class SimulateMod {
     bool      align;
     bool      copy_key;
     bool      copy_key_full_precision;
-    bool      load_from_history;
+    bool      load_stored_state;
     bool      load_key;
     bool      save_key;
     bool      zero_ctrl;
@@ -209,6 +215,7 @@ class SimulateMod {
 
   // index of history-scrubber slider
   int scrub_index = 0;
+  int new_scrub_index = 0;
 
   // simulation
   int run = 1;
@@ -219,9 +226,7 @@ class SimulateMod {
 
   // atomics for cross-thread messages
   std::atomic_int exitrequest       = 0;
-  std::atomic_int droploadrequest   = 0;
   std::atomic_int screenshotrequest = 0;
-  std::atomic_int uiloadrequest     = 0;
   std::atomic_int newfigurerequest  = 0;
   std::atomic_int newtextrequest    = 0;
   std::atomic_int newimagerequest   = 0;
@@ -245,7 +250,7 @@ class SimulateMod {
   // time synchronization
   int   real_time_index   = 0;
   bool  speed_changed     = true;
-  float measured_slowdown = 1.0;
+  float measured_time     = 100.0;
 
   // logarithmically spaced real-time slow-down coefficients (percent)
   // clang-format off
@@ -374,7 +379,7 @@ class SimulateMod {
     {mjITEM_SLIDERNUM, "Noise scale",   5, &this->ctrl_noise_std,  "0 1"},
     {mjITEM_SLIDERNUM, "Noise rate",    5, &this->ctrl_noise_rate, "0 4"},
     {mjITEM_SEPARATOR, "History",       1},
-    {mjITEM_SLIDERINT, "",              5, &this->scrub_index,     "0 0"},
+    {mjITEM_SLIDERINT, "",              5, &this->new_scrub_index,     "0 0"},
     {mjITEM_END}
   };
 

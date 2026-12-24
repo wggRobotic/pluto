@@ -4,7 +4,6 @@
 #include <mujoco/mujoco.h>
 #include <simulate/glfw_adapter.h>
 #include "simulate_mod.hpp"
-#include <simulate/array_safety.h>
 
 std::atomic_int interrupt = 0;
 void handle_sigint(int sig) {printf("Caught interrupt, exiting ... \n"); fflush(stdout); interrupt.store(1);}
@@ -15,113 +14,98 @@ public:
     std::thread gui_thread;
     mjvCamera cam; mjvOption opt; mjvPerturb pert;
 
-    mjModel* m = nullptr;
-    mjData*  d = nullptr;
+    mjModel* m; mjData* d;
 
     std::unique_ptr<mujoco::SimulateMod> sim;
-
     std::atomic<bool> sim_created{false};
-    std::string robot_path;
-
-    struct
-    {
-        int acc_id, gyro_id, quat_id;
-        int acc_addr, gyro_addr, quat_addr;
-    } imu;
-
-    std::array<joint_pd_values, 4> joint_pd_stored_values;
-
-    struct
-    {
-        std::string name;
-        int aid, jid, ctrl_adr;
-        double initial_pos;
-    } actuators[12];
 
     std::shared_ptr<StaticWalkSystem> static_walk;
     std::shared_ptr<DynamicWalkSystem> dynamic_walk;
-    bool walk_system_created = false; bool dynamic_system;
+    bool dynamic_system;
     std::shared_ptr<Communicator> com;
 
-    double imu_dt, imu_timer, dt;
-    uint32_t read_to_write_steps, post_write_steps, period_steps, step_counter;
-    uint32_t mpc_rate, mpc_rate_counter;
-    double sim_time_per_frame, sim_time_per_click, sim_time_passed;
+    struct {
+        int32_t history_save_period, physics_frame_basis, click_frame_basis;
+        int32_t imu_period, imu_delay;
+        int32_t motor_feedback_delay, control_frame_delay, motor_command_delay, motor_loop_period;
+        int32_t mpc_loop_period, mpc_base_delay, mpc_iteration_delay;
+    } steps;
+
+    double dt;
+    int32_t step_counter, last_mpc_start_step, current_mpc_delay;
+
+    struct { int acc_id, acc_addr, gyro_id, gyro_addr, quat_id, quat_addr; } imu;
 
     TrajectoryPoint imu_data;
 
+    struct { std::string name; int aid, jid, ctrl_adr; double initial_pos; } actuators[12];
+
+    JointStates joint_states;
+    std::array<joint_pd_values, 4> pd, pd_rec;
+
     void step()
     {
-        walk_system_created = false;
+        if (step_counter % steps.history_save_period == 0) sim->AddToHistory();
 
-        if ((imu_timer += dt) >= imu_dt)
+        if (step_counter % steps.imu_period == 0) 
         {
-            imu_timer = fmod(imu_timer, imu_dt);
             imu_data.ang_vel = Eigen::Vector3d(d->sensordata[imu.gyro_addr], d->sensordata[imu.gyro_addr+1], d->sensordata[imu.gyro_addr+2]);
             imu_data.lin_acc = Eigen::Vector3d(d->sensordata[imu.acc_addr],  d->sensordata[imu.acc_addr +1], d->sensordata[imu.acc_addr +2]);
             imu_data.pose.so3().setQuaternion(Eigen::Quaterniond(d->sensordata[imu.quat_addr], d->sensordata[imu.quat_addr+1], d->sensordata[imu.quat_addr+2], d->sensordata[imu.quat_addr+3]));
         }
 
-        if (step_counter % period_steps == 0)
+        if (step_counter % steps.imu_period == steps.imu_delay)
         {
-            JointStates js{.time = d->time};
+            if (dynamic_system) dynamic_walk->update_imu(imu_data);
+            else                 static_walk->update_imu(imu_data);
+        }
 
+        if (step_counter % steps.motor_loop_period == 0)
+        {
             for (uint32_t i = 0; i < 12; i++)
             {
-                int qpos_adr = m->jnt_qposadr[actuators[i].jid];
-                int dof_adr  = m->jnt_dofadr[actuators[i].jid];
-
-                js.legs[i/3].pos[i%3]    = d->qpos[qpos_adr];
-                js.legs[i/3].vel[i%3]    = d->qvel[dof_adr];
-                js.legs[i/3].torque[i%3] = d->qfrc_actuator[dof_adr];
-            }
-
-            if (dynamic_system)
-            {
-                dynamic_walk->update_imu(imu_data);
-                if (mpc_rate_counter % mpc_rate == 1) dynamic_walk->copy_from_mpc();
-                
-                joint_pd_stored_values = dynamic_walk->step(js);
-
-                if (mpc_rate_counter % mpc_rate == 0)
-                {
-                    dynamic_walk->copy_to_mpc();
-                    dynamic_walk->run_mpc();
-                }
-
-                mpc_rate_counter++;
-            }
-            else
-            {
-                static_walk->update_imu(imu_data);
-                joint_pd_stored_values = static_walk->step(js);
+                joint_states.legs[i/3].pos[i%3]    = d->qpos[m->jnt_qposadr[actuators[i].jid]];
+                joint_states.legs[i/3].vel[i%3]    = d->qvel[m->jnt_dofadr[actuators[i].jid]];
+                joint_states.legs[i/3].torque[i%3] = d->qfrc_actuator[m->jnt_dofadr[actuators[i].jid]];
             }
         }
 
-        step_counter++;
-
-        for (uint32_t l = 0; l < 4; l++) { auto& pd = joint_pd_stored_values[l];
-            for (uint32_t j = 0; j < 3; j++) {
-            
-                d->ctrl[actuators[l*3+j].ctrl_adr] =
-                    pd.kp(j, j) * (pd.q_target[j] - d->qpos[m->jnt_qposadr[actuators[l*3+j].jid]]) +
-                    pd.kd(j, j) * (pd.q_dot_target[j] - d->qvel[m->jnt_dofadr[actuators[l*3+j].jid]]) +
-                    pd.ff_torque[j];
-            }
-        }
-         
-        mj_step(m, d);
-
-        if (m->opt.disableflags & mjDSBL_AUTORESET) for (mjtWarning w : {mjWARN_BADQACC, mjWARN_BADQVEL, mjWARN_BADQPOS})
+        if (dynamic_system) if (step_counter - last_mpc_start_step >= current_mpc_delay && current_mpc_delay != 0)
         {
-            if (d->warning[w].number > 0)
-            {
-                sim->run = 0;
-                mujoco::sample_util::strcpy_arr(sim->load_error, mju_warningText(w, d->warning[w].lastinfo));
-            }
+            current_mpc_delay = 0;
+            dynamic_walk->copy_from_mpc();
         }
-            
-        sim->AddToHistory();
+
+        if (step_counter % steps.motor_loop_period == steps.motor_feedback_delay)
+        {
+            joint_states.time = d->time;
+
+            if (dynamic_system) pd = dynamic_walk->step(joint_states);
+            else                pd =  static_walk->step(joint_states);
+        }
+
+        if (dynamic_system) if (step_counter - last_mpc_start_step >= steps.mpc_loop_period && current_mpc_delay == 0)
+        {
+            last_mpc_start_step = step_counter;
+            dynamic_walk->copy_to_mpc();
+            current_mpc_delay = steps.mpc_base_delay + steps.mpc_iteration_delay * dynamic_walk->run_mpc() + 1;
+        }
+
+        if (step_counter % steps.motor_loop_period == steps.motor_feedback_delay + steps.control_frame_delay + steps.motor_command_delay)
+        {
+            pd_rec = pd;
+        }
+
+        for (uint32_t l = 0; l < 4; l++) for (uint32_t j = 0; j < 3; j++)
+        {
+            d->ctrl[actuators[l*3+j].ctrl_adr] =
+                pd_rec[l].kp(j, j) * (pd_rec[l].q_target[j]     - d->qpos[m->jnt_qposadr[actuators[l*3+j].jid]]) +
+                pd_rec[l].kd(j, j) * (pd_rec[l].q_dot_target[j] - d->qvel[m->jnt_dofadr [actuators[l*3+j].jid]]) +
+                pd_rec[l].ff_torque[j];
+        }
+
+        mj_step(m, d);
+        step_counter++;
     }
 
     Simulator(const std::shared_ptr<ParameterSpaceManager>& pm) : Logger("simulator"), ParameterSpace(pm) {}
@@ -130,21 +114,25 @@ public:
     {
         dynamic_system = parameter("dynamic_system").asBool().get(false);
         
-        imu_dt = 1.0 / parameter("sim.imu_frequency").asDouble().get(100.0);
-        dt =           parameter("sim.dt")           .asDouble().get(0.001);
-        mpc_rate =     parameter("sim.mpc_rate")     .asInt()   .get(3);
+        steps.history_save_period  = parameter("sim.steps.history_save_period") .asInt().get(5,  0, std::nullopt);
+        steps.physics_frame_basis  = parameter("sim.steps.physics_frame_basis") .asInt().get(25, 0, std::nullopt);
+        steps.click_frame_basis    = parameter("sim.steps.click_frame_basis")   .asInt().get(25, 0, std::nullopt);
+        steps.imu_period           = parameter("sim.steps.imu_period")          .asInt().get(25, 0, std::nullopt);
+        steps.imu_delay            = parameter("sim.steps.imu_delay")           .asInt().get(2,  0, std::nullopt);
+        steps.motor_feedback_delay = parameter("sim.steps.motor_feedback_delay").asInt().get(5,  0, std::nullopt);
+        steps.control_frame_delay  = parameter("sim.steps.control_frame_delay") .asInt().get(1,  0, std::nullopt);
+        steps.motor_command_delay  = parameter("sim.steps.motor_command_delay") .asInt().get(5,  0, std::nullopt);
+        steps.motor_loop_period    = parameter("sim.steps.motor_loop_period")   .asInt().get(25, 0, std::nullopt);
+        steps.mpc_loop_period      = parameter("sim.steps.mpc_loop_period")     .asInt().get(75, 0, std::nullopt);
+        steps.mpc_base_delay       = parameter("sim.steps.mpc_base_delay")      .asInt().get(1,  0, std::nullopt);
+        steps.mpc_iteration_delay  = parameter("sim.steps.mpc_iteration_delay") .asInt().get(2,  0, std::nullopt);
 
-        read_to_write_steps = parameter("sim.steps_read_to_write").asInt().get(5);
-        post_write_steps =    parameter("sim.steps_post_write")   .asInt().get(5);
-        sim_time_per_frame =  parameter("sim.time_per_frame")    .asDouble().get(0.1);
-        sim_time_per_click =  parameter("sim.time_per_click")    .asDouble().get(0.01);
+        dt = parameter("sim.dt").asDouble().get(0.001, 0.0, 0.1);
 
-        period_steps = read_to_write_steps + post_write_steps;
+        if (!(com = Communicator::create_communicator(pm))) LOG_RETURN_FALSE("ERROR: Failed to create communicator");
 
-        com = Communicator::create_communicator(pm);
-        if (!com) LOG_RETURN_FALSE("ERROR: Failed to create communicator");
         if (dynamic_system) dynamic_walk = std::make_shared<DynamicWalkSystem>(pm, com);
-        else static_walk = std::make_shared<StaticWalkSystem>(pm, com);
+        else                static_walk  = std::make_shared<StaticWalkSystem> (pm, com);
 
         Log("MuJoCo version %s", mj_versionString());
         if (mjVERSION_HEADER != mj_version()) LOG_RETURN_FALSE("Headers and library have different versions");
@@ -203,7 +191,7 @@ public:
 
         bool start_paused = parameter("sim.start_paused").asBool().get(false);
         m->vis.global.realtime = parameter("sim.start_speed").asDouble().get(1.0);
-        double slowdown_measure_time = parameter("slowdown_measure_time").asDouble().get(0.4);
+        double timing_measure_duration = parameter("timing_measure_duration").asDouble().get(0.4);
 
         gui_thread = std::thread([this](bool start_paused){
             mjv_defaultCamera(&cam); mjv_defaultOption(&opt); mjv_defaultPerturb(&pert);
@@ -216,94 +204,75 @@ public:
             sim_created.store(true);
             sim->RenderLoop();
         }, start_paused);
+        
         while (!sim_created.load()) common::sleep(0.001);
-        sim->Load(m, d, robot_path.c_str());
+        sim->Load(m, d, "");
 
         signal(SIGINT, handle_sigint);
 
-        double last_time = -1, measured_slowdown, last_measured_slowdown_gui_update_time = -1;
+        double last_time = -1, measured_rt, last_measured_rt_gui_update_time = -1;
 
         while (sim->exitrequest.load() != 2 && interrupt.load() == 0)
         {
-            sim->droploadrequest.exchange(0); sim->uiloadrequest.exchange(0);
-
             sim->mtx.lock();
-            double sleep_time = 0.001;
+            double sleep_time = 0.001, target_rt = sim->percentRealTime[sim->real_time_index];
 
             m->opt.timestep = dt;
 
-            if (d->time == 0.0)
+            if (sim->did_reset)
             {
+                sim->did_reset = false;
+
                 for (uint32_t i = 0; i < 12; i++) d->qpos[m->jnt_qposadr[actuators[i].jid]] = actuators[i].initial_pos;
                 mj_forward(m, d);
 
-                if (!walk_system_created)
-                {
-                    if (dynamic_system) {if (!dynamic_walk->create()) { Log("ERROR: Failed to create Dynamic Walk System"); sim->mtx.unlock(); break;}}
-                    else if (!static_walk->create()) { Log("ERROR: Failed to create Static Walk System"); sim->mtx.unlock(); break;}
-                    
-                    walk_system_created = true;
+                if (dynamic_system) {if (!dynamic_walk->create()) { Log("ERROR: Failed to create Dynamic Walk System"); sim->mtx.unlock(); break;}}
+                else if (!static_walk->create()) { Log("ERROR: Failed to create Static Walk System"); sim->mtx.unlock(); break;}
 
-                    sim->AddToHistory();
+                step_counter = 0; last_mpc_start_step = -steps.mpc_loop_period; current_mpc_delay = 0;
+                for (uint32_t i = 0; i < 4; i++) pd_rec[i] = joint_pd_values();
 
-                    mpc_rate_counter = 0;
-                    step_counter = 0;
-                    imu_timer = imu_dt;
-                    sim_time_passed = 0.0;
-
-                    measured_slowdown = 100.0 / sim->percentRealTime[sim->real_time_index];
-                    sim->measured_slowdown = measured_slowdown;
-
-                    for (uint32_t i = 0; i < 4; i++)
-                    {
-                        joint_pd_stored_values[i].q_target.setZero();
-                        joint_pd_stored_values[i].q_dot_target.setZero();
-                        joint_pd_stored_values[i].ff_torque.setZero();
-                        joint_pd_stored_values[i].kp.setZero();
-                        joint_pd_stored_values[i].kd.setZero();
-                    }
-                }
+                sim->measured_time = measured_rt = target_rt;
             }
 
             if (sim->speed_changed)
             {
-                measured_slowdown = 100.0 / sim->percentRealTime[sim->real_time_index];
-                sim->measured_slowdown = measured_slowdown;
+                sim->measured_time = measured_rt = target_rt;
                 sim->speed_changed = false;
             }
 
             if (sim->run)
             {
-                sim_time_passed += sim_time_per_frame * sim->percentRealTime[sim->real_time_index] / 100.0;
-                uint32_t steps = 0;
-                for (;d->time + dt <= sim_time_passed; steps++) step();
-
+                int32_t step_count = std::max(1, (int)((double)steps.physics_frame_basis * target_rt / 100.0));
+                for (int32_t i = 0; i < step_count; i++) step();
+                    
                 double this_time = common::get_monotonic_time();
                 if (last_time < 0.0) last_time = this_time;
-
                 double delta = this_time - last_time;
-                double period_length = steps * dt * 100.0 / sim->percentRealTime[sim->real_time_index];
-                double frame_measured_slowdown;
 
-                if (delta < period_length)
+                double allowed_max_delta = (double)step_count * dt * 100.0 / target_rt;
+
+                double frame_measured_rt;
+
+                if (delta > allowed_max_delta)
                 {
-                    sleep_time = period_length - delta;
-                    last_time += period_length;
-                    frame_measured_slowdown = 100.0 / sim->percentRealTime[sim->real_time_index];
+                    last_time = this_time;
+                    frame_measured_rt = (double)step_count * dt * 100.0 / delta ;
                 }
                 else
                 {
-                    last_time = this_time;
-                    frame_measured_slowdown = delta / (steps * dt);
+                    sleep_time = allowed_max_delta - delta;
+                    last_time += allowed_max_delta;
+                    frame_measured_rt = target_rt;
                 }
 
-                double low_pass_alpha = std::min(delta / slowdown_measure_time, 1.0);
-                measured_slowdown = low_pass_alpha * frame_measured_slowdown + (1 - low_pass_alpha) * measured_slowdown;
+                double low_pass_alpha = std::min(delta / timing_measure_duration, 1.0);
+                measured_rt = low_pass_alpha * frame_measured_rt + (1 - low_pass_alpha) * measured_rt;
 
-                while (this_time >= last_measured_slowdown_gui_update_time + slowdown_measure_time)
+                while (this_time >= last_measured_rt_gui_update_time + timing_measure_duration)
                 {
-                    sim->measured_slowdown = measured_slowdown;
-                    last_measured_slowdown_gui_update_time += slowdown_measure_time;
+                    sim->measured_time = measured_rt;
+                    last_measured_rt_gui_update_time += timing_measure_duration;
                 }
             }
             else
@@ -312,11 +281,9 @@ public:
 
                 if (sim->steprequest.load() == 1)
                 {
-                    measured_slowdown = 100.0 / sim->percentRealTime[sim->real_time_index];
-                    sim->measured_slowdown = measured_slowdown;
-
-                    sim_time_passed += sim_time_per_click * sim->percentRealTime[sim->real_time_index] / 100.0;
-                    while (d->time + dt <= sim_time_passed) step();
+                    sim->measured_time = measured_rt = target_rt;
+                    
+                    for (int32_t step_count = std::max(1, (int)((double)steps.click_frame_basis * target_rt / 100.0)); step_count > 0; step_count--) step();
                     
                     sim->steprequest.store(2);
                 }
@@ -332,7 +299,6 @@ public:
         mj_deleteData(d);
         mj_deleteModel(m);
     }
-
 };
 
 

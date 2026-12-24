@@ -42,7 +42,8 @@ bool DynamicWalkSystem::create()
     if (!mpc_controller.create()) LOG_RETURN_FALSE("ERROR: Failed to create mpc_controller");
     if (!state_estimator.create()) LOG_RETURN_FALSE("ERROR: Failed to create state_estimator");
     if (!leg_controller.create()) LOG_RETURN_FALSE("ERROR: Failed to create leg_controller");
-    
+    if (!contact_estimator.create()) LOG_RETURN_FALSE("ERROR: Failed to create contact_estimator");
+
     cmd_filter.create();
 
     com->pub_gait_types(gait_scheduler.gait_types_string);
@@ -63,7 +64,7 @@ void DynamicWalkSystem::copy_from_mpc()
     frame.ground_forces = mpc_frame.ground_forces;
 }
 
-void DynamicWalkSystem::run_mpc()
+uint32_t DynamicWalkSystem::run_mpc()
 {
     double start_time = common::get_monotonic_time();
     uint32_t iterations_took = 0;
@@ -75,6 +76,8 @@ void DynamicWalkSystem::run_mpc()
     );
 
     com->pub_mpc_data(mpc_frame.ground_forces, iterations_took, common::get_monotonic_time() - start_time, mpc_frame.time);
+
+    return iterations_took;
 }
 
 std::array<joint_pd_values, 4> DynamicWalkSystem::step(JointStates& js)
