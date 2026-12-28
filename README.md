@@ -9,14 +9,14 @@ This repo contains all the software of pluto's walking system as well as a simul
 
 # Usage
 
-__ros2_robot_state_publisher__
+__ros2 robot state publisher__
 ```
 python3 launch/rsp.py
 ```
 
-__Simulation__
+__MuJoCo Simulation__
 ```
-python3 launch/sim.py
+python3 launch/mujoco.py
 ```
 | Flag | Description | 
 |------|-------------|
@@ -25,23 +25,32 @@ python3 launch/sim.py
 | `-p`, `-pause` | Start paused |
 | `-s factor`, `-slowdown factor` | Run the simulation slowed down by `factor`|
 
+__Gazebo Simulation__
+```
+python3 launch/gazebo.py
+```
+
 # Setup
 
 ## Docker
-The `docker-compose.yaml` currently contains two services: `sim` (Simulation) and`rsp` (RobotStatePublisher)
+The `docker-compose.yaml` contains the services:
+- `rsp` (Robot State Publisher)
+- `mujoco` (MuJoCo Simulation)
+- `gazebo` (Gazebo Simulation)
+- `rviz` (RViz2 visualisation)
+- Coming Soon: `robot` (System on real robot)
 
-Build with
+Build and run with e.g.
 ```
 docker compose build
 ```
-and run both with
 ```
-docker compose up
+docker compose up rsp mujoco
 ```
 
 Alternatively, if you don't wanna change the launch flags in the compose file run commands, you can also do
 ```
-docker compose run sim python3 launch/sim.py
+docker compose run mujoco python3 launch/mujoco.py
 ```
 with the flags you want and start the rsp-service seperately.
 
@@ -59,6 +68,9 @@ or for debug build
 ```
 
 ### Dependencies
+
+__MuJoCo Simulation__
+
 Look into the dockerfile for how to install the dependecies
 
 - Eigen3 `sudo apt install -y libeigen3-dev`
@@ -76,23 +88,27 @@ export CMAKE_PREFIX_PATH="$HOME/lib/urdfdom_headers/install:$HOME/lib/urdfdom/in
 ```
 If you sourced wrong before building this project for the first time, you may run into include or linking errors. In that case, delete the build directory and start a fresh build.
 
+You also need ros2 installed, this project was developed with jazzy.
+
+Other parts, such as the __pluto_controllers/WalkSystemController__ or the __Gazebo Plugin__ depend on the appropriate ros2 control and gazebo development libraries.
+
 ## Debugging
 This repo contains a `.vscode/launch.json` with GDB for the VSCode Debugger. 
 Start with F5 or in the debug section in the left sidebar.
 
 # ROS2 Integration
 
-## Rviz2
-
-Run `rviz2 -d config/pluto.rviz` to visualize robot state, its (estimated) frame in the world and the planned swing trajectories.
-
 ## rviz plugins
 
 `ros2_ws/src/pluto_rviz_plugins` contains rviz2 plugins for visualizing pluto better
 
+## Rviz2
+
+Run `rviz2 -d config/pluto.rviz` to visualize robot state, its (estimated) frame in the world and the planned swing trajectories. You need to have the `pluto_rviz_plugins` package installed.
+
 ## ros2 control
 
-`ros2_ws/src/pluto_controllers` is a ros2 package with a ros2 control controller wrapper of the control stack.
+`ros2_ws/src/pluto_controllers` conatins a ros2 control controller wrapper of the control stack.
 
 # Robot model frame Tree
 <div align="center">
@@ -129,6 +145,7 @@ Run `rviz2 -d config/pluto.rviz` to visualize robot state, its (estimated) frame
 | Topic | Type | Info | 
 |-|-|-|
 |`available_gait_types`|`std_msgs/msg/String`|list of supported gait modes, delimited by double colons|
+|`debug/walk_system_time`|`std_msgs/msg/Float64`|The walk system's internal clock time|
 |`debug/gait_times`|`std_msgs/msg/Float64MultiArray`|current time of legs in gait periods, only for static walk|
 |`debug/swing_paths/(FL, FR, BL, BR)`|`nav_msgs/msg/Path`|sampled planned swing trajectory paths, only for dynamic walk|
 |`debug/target_foot_trajectories`|`trajectory_msgs/msg/MultiDOFJointTrajectory`|target foot motion in base_link frame|

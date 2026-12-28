@@ -1,8 +1,10 @@
-walk_controller:
+walk_system:
   ros__parameters:
 
-    ros.description_wait_tries : 3
-    dynamic_system : True
+    ros.description_wait_tries : 20
+    ros.pub_debug_data : True
+
+    dynamic_system : False
     static_walk.always_stance_pd : True
     stance_amplitude : 0.001
 
@@ -18,7 +20,7 @@ walk_controller:
     base_stance_position : [0.15, 0.11]
 
     planned_robot_trajectory.dt: 0.03
-    planned_robot_trajectory.length: 12
+    planned_robot_trajectory.length: 14
 
     initial_cmd_height : 0.18
 
@@ -27,7 +29,25 @@ walk_controller:
       pitch_max   : 0.4
       height_max  : 0.2
       lin_vel_max : 1.0
-      ang_vel_max : 1.5
+      ang_vel_max : 3.5
+
+    gaits:
+      0_:
+        name : walk
+        swing_offsets : [0.25, 0.75, 0.0, 0.5]
+        swing_duration : 0.25
+      1_:
+        name : trot
+        swing_offsets : [0.0, 0.5, 0.5, 0.0]
+        swing_duration : 0.4
+      2_:
+        name : pace
+        swing_offsets : [0.0, 0.5, 0.0, 0.5]
+        swing_duration : 0.5
+      3_:
+        name : bound
+        swing_offsets : [0.0, 0.0, 0.5, 0.5]
+        swing_duration : 0.25
 
     pd:
       natural_frequency : 300.0
@@ -35,7 +55,7 @@ walk_controller:
       stance_kp : [200, 200, 100]
       stance_kd : [2.0, 1.0, 0.5]
 
-    swing_trajectory_sample_count : 21
+    swing_trajectory_sample_count : 41
 
     swing:
       height : 0.04
@@ -50,10 +70,10 @@ walk_controller:
       max_iter : 100
       alpha    : 0.0001
 
-    Q_weights: [
-      0.25, 6.5, 10.0,  # roll pitch yaw 
-      2.0,  2.0, 50.0,  # x y z
-      0.0,  0.0, 0.3,   # roll- pitch- yaw- velocity
-      0.2,  0.2, 0.1,   # x- y- z- velocity
-      0.0 # g (gravity state) - constant
-    ]
+      Q_weights: [
+        0.25, 6.5, 10.0,  # roll pitch yaw 
+        40.0, 40.0, 50.0,  # x y z
+        0.0,  0.0, 0.3,   # roll- pitch- yaw- velocity
+        2.0,  2.0, 0.1,   # x- y- z- velocity
+        0.0 # g (gravity state) - constant
+      ]

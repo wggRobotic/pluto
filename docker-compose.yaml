@@ -1,46 +1,64 @@
+x-defaults: &defaults
+  image: pluto:latest
+
+  stop_signal: SIGINT
+  network_mode: "host"
+  stdin_open: true
+  tty: true
+
+  volumes:
+    - /tmp/.X11-unix:/tmp/.X11-unix
+    - ./config:/pluto/config:ro
+    - ./launch:/pluto/launch:ro
+
+  environment:
+    RMW_IMPLEMENTATION: rmw_cyclonedds_cpp
+    DISPLAY: ${DISPLAY:-null}
+    QT_X11_NO_MITSHM: 1
+
+  working_dir: /pluto
+
 services:
   rsp:
-    image: pluto:latest
+    <<: *defaults
+
     container_name: pluto_rsp
-    restart: "no"
-    
-    volumes:
-      - ./config:/pluto/config:ro
-      - ./launch:/pluto/launch:ro
-
-    environment:
-      RMW_IMPLEMENTATION: rmw_cyclonedds_cpp
-          
-    tty: true
-    stop_signal: SIGINT
-    network_mode: "host"
-
-    working_dir: /pluto
     command: python3 launch/rsp.py
 
-  sim:
+  mujoco:
+    <<: *defaults
     build:
       dockerfile: dockerfile
-    image: pluto:latest
-    container_name: pluto_sim
-    restart: "no"
-    
-    volumes:
-      - /tmp/.X11-unix:/tmp/.X11-unix
-      - ./config:/pluto/config:ro
-      - ./launch:/pluto/launch:ro
-
     devices:
       - /dev/dri:/dev/dri
 
-    environment:
-      RMW_IMPLEMENTATION: rmw_cyclonedds_cpp
-      DISPLAY: ${DISPLAY:-null}
-      QT_X11_NO_MITSHM: 1
-          
-    tty: true
-    stop_signal: SIGINT
-    network_mode: "host"
+    container_name: pluto_mujoco
+    command: python3 launch/mujoco.py -mpc
+  
+  gazebo:
+    <<: *defaults
+    devices:
+      - /dev/dri:/dev/dri
 
-    working_dir: /pluto
-    command: python3 launch/sim.py -mpc
+    container_name: pluto_gazebo
+    entrypoint:
+      - /bin/bash
+      - -c
+      - |
+        source ros2_ws/install/setup.bash &&
+        source /opt/ros/jazzy/setup.bash &&
+        python3 launch/gazebo.py
+  
+  robot:
+    <<: *defaults
+  
+    container_name: pluto_robot
+    command: ros2 launch pluto_controllers robot.launch.py
+
+  rviz:
+    <<: *defaults
+    devices:
+      - /dev/dri:/dev/dri
+
+    container_name: pluto_rviz
+    command: rviz2 -d config/pluto.rviz

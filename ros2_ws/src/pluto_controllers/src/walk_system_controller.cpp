@@ -16,13 +16,31 @@ namespace pluto_controllers
 class ParameterSpaceManagerROS : public ParameterSpaceManager
 {
 public:
-    ParameterSpaceManagerROS(rclcpp_lifecycle::LifecycleNode* node) : ParameterSpaceManager(""), node(node) {}
+    ParameterSpaceManagerROS() = delete;
+    ParameterSpaceManagerROS(rclcpp_lifecycle::LifecycleNode* node, const std::string ros_prefix, const std::string& name_space) : ParameterSpaceManager(name_space), node(node), ros_prefix(ros_prefix) {}
 
-    virtual bool get_parameter(const std::string& name, uint32_t type, Parameter& param) {
-        
+    virtual std::vector<std::shared_ptr<ParameterSpaceManager>> get_array(const std::string path) override
+    {
+        std::vector<std::shared_ptr<ParameterSpaceManager>> vec;
+        vec.reserve(node->list_parameters({ros_prefix+path}, 1).prefixes.size());
+
+        for (uint32_t i = 0;;i++)
+        {
+            std::string element_ns = ros_prefix+path+"."+std::to_string(i)+"_";
+            auto result = node->list_parameters({element_ns}, 1);
+            if (result.prefixes.empty() && result.names.empty()) break;
+
+            vec.emplace_back(std::make_shared<ParameterSpaceManagerROS>(node, element_ns+".", name_space+path+"["+std::to_string(i)+"]."));   
+        }
+
+        return vec;
+    }
+
+    virtual bool get_parameter(const std::string& name, uint32_t type, Parameter& param) override
+    {    
         rclcpp::Parameter p;
 
-        if (node->get_parameter(name, p))
+        if (node->get_parameter(ros_prefix+name, p))
         {
             switch (type)
             {
@@ -43,7 +61,7 @@ public:
 
                 case PARAMETER_INT_ARRAY:
                 if (p.get_type() == rclcpp::ParameterType::PARAMETER_INTEGER_ARRAY)
-                    {param.IntArray = p.as_integer_array(); }
+                    {param.IntArray = p.as_integer_array(); return true; }
                     return false;
 
                 case PARAMETER_DOUBLE:
@@ -71,6 +89,7 @@ public:
         return false;
     }
 
+    std::string ros_prefix;
     rclcpp_lifecycle::LifecycleNode* node;
 };
 
@@ -86,10 +105,10 @@ public:
 
     controller_interface::CallbackReturn on_configure(const rclcpp_lifecycle::State& previous_state) override
     {
-        pm = std::make_shared<ParameterSpaceManagerROS>(get_node().get());
+        pm = std::make_shared<ParameterSpaceManagerROS>(get_node().get(), "", "");
         com = Communicator::create_communicator_from_ros2_lifecycle_node(pm, get_node().get());
 
-        get_node()->declare_parameter<bool>("dynamic_system", false);
+        if (!get_node()->has_parameter("dynamic_system")) get_node()->declare_parameter<bool>("dynamic_system", false);
         dynamic_system = get_node()->get_parameter("dynamic_system").as_bool();
 
         if (dynamic_system)
@@ -163,59 +182,22 @@ public:
     {
         for (uint32_t l = 0; l < 4; l++) for (uint32_t j = 0; j < 3; j++)
         {
-            auto name = cfg->legs[l].segments[j].joint.name;
-
-            if ((legs[l].joints[j].state.pos = get_state_interface_id(name, "position")) == -1)
-            {
-                RCLCPP_ERROR(get_node()->get_logger(), "state if %s/position not found", name.c_str());
-                return controller_interface::CallbackReturn::ERROR;
+        #define get_if(type, element, interface)\
+            if ((legs[l].joints[j].type.element = get_##type##_interface_id(cfg->legs[l].segments[j].joint.name, interface)) == -1)\
+            {\
+                RCLCPP_ERROR(get_node()->get_logger(), #type" interface %s/%s not found", cfg->legs[l].segments[j].joint.name.c_str(), interface);\
+                return controller_interface::CallbackReturn::ERROR;\
             }
 
-            if ((legs[l].joints[j].state.vel = get_state_interface_id(name, "velocity")) == -1)
-            {
-                RCLCPP_ERROR(get_node()->get_logger(), "state if %s/velocity not found", name.c_str());
-                return controller_interface::CallbackReturn::ERROR;
-            }
-
-            if ((legs[l].joints[j].state.eff = get_state_interface_id(name, "effort")) == -1)
-            {
-                RCLCPP_ERROR(get_node()->get_logger(), "state if %s/effort not found", name.c_str());
-                return controller_interface::CallbackReturn::ERROR;
-            }
-
-
-            if ((legs[l].joints[j].cmd.pos = get_cmd_interface_id(name, "position")) == -1)
-            {
-                RCLCPP_ERROR(get_node()->get_logger(), "cmd if %s/position not found", name.c_str());
-                return controller_interface::CallbackReturn::ERROR;
-            }
-
-            if ((legs[l].joints[j].cmd.vel = get_cmd_interface_id(name, "velocity")) == -1)
-            {
-                RCLCPP_ERROR(get_node()->get_logger(), "cmd if %s/velocity not found", name.c_str());
-                return controller_interface::CallbackReturn::ERROR;
-            }
-
-
-            if ((legs[l].joints[j].cmd.eff = get_cmd_interface_id(name, "effort")) == -1)
-            {
-                RCLCPP_ERROR(get_node()->get_logger(), "cmd if %s/effort not found", name.c_str());
-                return controller_interface::CallbackReturn::ERROR;
-            }
-
-
-            if ((legs[l].joints[j].cmd.kp = get_cmd_interface_id(name, "kp")) == -1)
-            {
-                RCLCPP_ERROR(get_node()->get_logger(), "cmd if %s/kp not found", name.c_str());
-                return controller_interface::CallbackReturn::ERROR;
-            }
-
-
-            if ((legs[l].joints[j].cmd.kd = get_cmd_interface_id(name, "kd")) == -1)
-            {
-                RCLCPP_ERROR(get_node()->get_logger(), "cmd if %s/kd not found", name.c_str());
-                return controller_interface::CallbackReturn::ERROR;
-            }
+            get_if(state, pos, "position")
+            get_if(state, vel, "velocity")
+            get_if(state, eff, "effort")
+            
+            get_if(cmd, pos, "position")
+            get_if(cmd, vel, "velocity")
+            get_if(cmd, eff, "effort")
+            get_if(cmd, kp, "kp")
+            get_if(cmd, kd, "kd")
         }
 
         return controller_interface::CallbackReturn::SUCCESS;
@@ -231,31 +213,22 @@ public:
 
         for (uint32_t l = 0; l < 4; l++) for (uint32_t j = 0; j < 3; j++)
         {
-            auto& name = cfg->legs[l].segments[j].joint.name;
+        #define get_state_if_val(element, js_element, interface)\
+            if (auto opt_##element = state_interfaces_[legs[l].joints[j].state.element].get_optional(); !opt_##element)\
+            {\
+                RCLCPP_ERROR(get_node()->get_logger(), "state if %s/%s is empty", cfg->legs[l].segments[j].joint.name.c_str(), interface);\
+                return controller_interface::return_type::ERROR;\
+            }\
+            else if (!std::isfinite(opt_##element.value()))\
+            {\
+                RCLCPP_ERROR(get_node()->get_logger(), "state if %s/%s is has invalid value %f", cfg->legs[l].segments[j].joint.name.c_str(), interface, opt_##element.value());\
+                return controller_interface::return_type::ERROR;\
+            }\
+            else js.legs[l].js_element[j] = opt_##element.value();\
 
-            auto opt_pos = state_interfaces_[legs[l].joints[j].state.pos].get_optional();
-            auto opt_vel = state_interfaces_[legs[l].joints[j].state.vel].get_optional();
-            auto opt_eff = state_interfaces_[legs[l].joints[j].state.eff].get_optional();
-
-            if (!opt_pos)
-            {
-                RCLCPP_ERROR(get_node()->get_logger(), "state if %s/position is empty", name.c_str());
-                return controller_interface::return_type::ERROR;
-            }
-
-            if (!opt_vel)
-            {
-                RCLCPP_ERROR(get_node()->get_logger(), "state if %s/velocity is empty", name.c_str());
-                return controller_interface::return_type::ERROR;
-            }
-
-            if (!opt_eff)
-            {
-                RCLCPP_ERROR(get_node()->get_logger(), "state if %s/effort is empty", name.c_str());
-                return controller_interface::return_type::ERROR;
-            }
-
-            js.legs[l].pos[j] = opt_pos.value(); js.legs[l].vel[j] = opt_vel.value(); js.legs[l].torque[j] = opt_eff.value();
+            get_state_if_val(pos, pos, "position")
+            get_state_if_val(vel, vel, "velocity")
+            get_state_if_val(eff, torque, "effort")
         }
 
         std::array<joint_pd_values, 4> pd_values;
@@ -281,9 +254,9 @@ public:
     }
 
 private:
-    int get_state_interface_id(const std::string& joint_name, const std::string& interface_name)
+    int32_t get_state_interface_id(const std::string& joint_name, const std::string& interface_name)
     {
-        for (int i = 0; i < state_interfaces_.size(); i++) if (
+        for (uint32_t i = 0; i < state_interfaces_.size(); i++) if (
             state_interfaces_[i].get_prefix_name() == joint_name &&
             state_interfaces_[i].get_interface_name() == interface_name
         ) return i;
@@ -291,9 +264,9 @@ private:
         return -1;
     }
 
-    int get_cmd_interface_id(const std::string& joint_name, const std::string& interface_name)
+    int32_t get_cmd_interface_id(const std::string& joint_name, const std::string& interface_name)
     {
-        for (int i = 0; i < command_interfaces_.size(); i++) if (
+        for (uint32_t i = 0; i < command_interfaces_.size(); i++) if (
             command_interfaces_[i].get_prefix_name() == joint_name &&
             command_interfaces_[i].get_interface_name() == interface_name
         ) return i;

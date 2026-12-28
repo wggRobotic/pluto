@@ -1,0 +1,210 @@
+#include <gz/sim/System.hh>
+#include <gz/sim/EntityComponentManager.hh>
+#include <gz/sim/components.hh>
+#include <gz/sim/Model.hh>
+#include <gz/sim/Joint.hh>
+#include <gz/plugin/Register.hh>
+
+#include <pluginlib/class_loader.hpp>
+#include <controller_interface/controller_interface.hpp>
+
+using namespace std::chrono;
+
+namespace pluto_gazebo
+{
+
+class ControllerManager : public gz::sim::System, public gz::sim::ISystemConfigure, public gz::sim::ISystemPreUpdate
+{
+public:
+
+    ControllerManager() : loader("controller_interface", "controller_interface::ControllerInterface") {}
+
+    void Configure(const gz::sim::Entity& entity, const std::shared_ptr<const sdf::Element>& sdf, gz::sim::EntityComponentManager& ecm, gz::sim::EventManager& eventMgr) override
+    {
+        rclcpp::init(0, NULL);
+
+        model = gz::sim::Model(entity);
+
+        if (!sdf->HasElement("joints")) { gzerr << "No joints configured!\n"; return;}
+        auto joints_element = sdf->GetElementImpl("joints");
+
+        for (auto joint = joints_element->GetElement("joint"); joint; joint = joint->GetNextElement("joint"))
+        {
+            std::string name = joint->Get<std::string>();
+            auto entity = model.JointByName(ecm, name);
+
+            if (entity == gz::sim::kNullEntity) { gzerr << "Joint not found: " << name << "\n"; return;}
+            else joints.emplace_back(name, entity);
+
+            ecm.CreateComponent(entity, gz::sim::components::JointPosition());
+            ecm.CreateComponent(entity, gz::sim::components::JointVelocity());
+            ecm.CreateComponent(entity, gz::sim::components::JointTransmittedWrench());
+
+            ecm.CreateComponent(entity, gz::sim::components::JointForceCmd({0}));
+
+            gz::sim::Joint gzJoint(entity);
+            auto axes = gzJoint.Axis(ecm);
+            if (!axes || axes->empty()) {gzerr << "No axis for joint " << name << "\n"; return;}
+
+            joints.back().axis = axes->at(0).Xyz();
+        }
+
+        if (joints.size() != 12) { gzerr << "Got " << joints.size() << "instead of 12 joints\n"; return;}
+
+        controller = loader.createSharedInstance(sdf->Get<std::string>("controller_plugin"));
+        unsigned int update_rate = sdf->Get<int>("controller_update_rate");
+        control_dt = 1.0 / (double)update_rate;
+        
+        controller_interface::ControllerInterfaceParams params;
+        params.controller_name = sdf->Get<std::string>("controller_name");
+        params.robot_description = "";
+        params.update_rate = update_rate;
+        params.controller_manager_update_rate = update_rate;
+        params.node_options.arguments({
+            "--ros-args",
+            "--params-file", sdf->Get<std::string>("config_file")
+        });
+        params.node_options.automatically_declare_parameters_from_overrides(true);
+
+        auto result = controller->init(params);
+
+        spin_thread = std::thread([this](){
+            rclcpp::executors::SingleThreadedExecutor executor;
+
+            executor.add_node(controller->get_node()->get_node_base_interface());
+
+            executor.spin();
+        });
+
+        if (controller->on_configure(rclcpp_lifecycle::State()/*irrelevant*/) != controller_interface::CallbackReturn::SUCCESS) return;
+
+        // ignore
+        controller->state_interface_configuration();
+        controller->command_interface_configuration();
+
+        std::vector<hardware_interface::LoanedCommandInterface> cmd_interfaces; cmd_interfaces.reserve(12*5);
+        std::vector<hardware_interface::LoanedStateInterface> state_interfaces; state_interfaces.reserve(12*3);
+        
+        for (auto& j : joints)
+        {
+            j.cmd_ifs.reserve(5);
+            for (auto cmd : {"position", "velocity", "effort", "kp", "kd"})
+            {
+                hardware_interface::InterfaceInfo info; info.name = cmd;
+                j.cmd_ifs.emplace_back(hardware_interface::InterfaceDescription(j.name, info));
+
+                cmd_interfaces.emplace_back(j.cmd_ifs.back());
+            }
+
+            j.state_ifs.reserve(3);
+            for (auto state : {"position", "velocity", "effort"})
+            {
+                hardware_interface::InterfaceInfo info; info.name = state;
+                j.state_ifs.emplace_back(hardware_interface::InterfaceDescription(j.name, info));
+
+                state_interfaces.emplace_back(j.state_ifs.back());
+            }
+        }
+
+        controller->assign_interfaces(std::move(cmd_interfaces),  std::move(state_interfaces));
+
+        if (controller->on_activate(rclcpp_lifecycle::State()/*irrelevant*/) != controller_interface::CallbackReturn::SUCCESS) return;
+
+        configured = true;
+    }
+
+    ~ControllerManager()
+    {
+        if (controller)
+        {
+            controller->on_deactivate(rclcpp_lifecycle::State()/*irrelevant*/);
+            controller->on_cleanup(rclcpp_lifecycle::State()/*irrelevant*/);
+            controller->on_shutdown(rclcpp_lifecycle::State()/*irrelevant*/);
+        }
+        
+        rclcpp::shutdown();
+        if (spin_thread.joinable()) spin_thread.join();
+    }
+
+    virtual void PreUpdate(const gz::sim::UpdateInfo& info, gz::sim::EntityComponentManager & ecm) override
+    {
+        if (!configured || info.paused) return;
+        double sim_sec = std::chrono::duration<double>(info.simTime).count();
+
+        if (sim_sec >= last_control_frame_time+control_dt)
+        {
+            while (sim_sec >= last_control_frame_time+control_dt) last_control_frame_time+=control_dt;
+
+            for (auto& j : joints)
+            {
+                gz::sim::Joint gzJoint(j.entity);
+
+                auto pos = ecm.Component<gz::sim::components::JointPosition>(j.entity);
+                auto vel = ecm.Component<gz::sim::components::JointVelocity>(j.entity);
+                auto eff = ecm.Component<gz::sim::components::JointTransmittedWrench>(j.entity);
+
+                if (!pos || !vel || !eff) { gzerr << "No position, velocity or torque available for joint " << j.name << "\n"; continue;}
+
+                double effort = eff->Data().torque().x() * j.axis.X() + eff->Data().torque().y() * j.axis.Y() + eff->Data().torque().z() * j.axis.Z();
+
+                j.state_ifs[0].set_value(pos->Data()[0]); j.state_ifs[1].set_value(vel->Data()[0]); j.state_ifs[2].set_value(effort);
+            }
+            
+            controller->update(rclcpp::Time(static_cast<int64_t>(sim_sec * 1e9), RCL_ROS_TIME), rclcpp::Duration(0ns));
+        }
+        
+        for (auto& j : joints)
+        {
+            gz::sim::Joint gzJoint(j.entity);
+
+            auto position = gzJoint.Position(ecm), velocity = gzJoint.Velocity(ecm);
+
+            if (!position || !velocity) continue;;
+
+            double torque =
+                j.cmd_ifs[3].get_optional().value() * (j.cmd_ifs[0].get_optional().value() - position->at(0)) +
+                j.cmd_ifs[4].get_optional().value() * (j.cmd_ifs[1].get_optional().value() - velocity->at(0)) +
+                j.cmd_ifs[2].get_optional().value();
+
+            auto torque_cmd = ecm.Component<gz::sim::components::JointForceCmd>(j.entity);
+            if (!torque_cmd) { gzerr << "No torque commanding available for joint " << j.name << "\n"; continue;}
+
+            *torque_cmd = gz::sim::components::JointForceCmd({std::clamp(torque, -j.max_effort, j.max_effort)});
+        }
+    }
+
+private:
+
+    struct JointData
+    {
+        JointData(const std::string name, gz::sim::Entity e) : entity(e), name(name) {}
+
+        gz::sim::Entity entity;
+        std::string name; 
+        double max_effort = 0.0;
+
+        gz::math::Vector3d axis;
+
+        // pos, vel, eff, kp, kd
+        std::vector<hardware_interface::CommandInterface> cmd_ifs;
+        std::vector<hardware_interface::StateInterface> state_ifs;
+    };
+
+    std::thread spin_thread;
+
+    double last_control_frame_time = -1, control_dt;
+
+    pluginlib::ClassLoader<controller_interface::ControllerInterface> loader;
+    std::shared_ptr<controller_interface::ControllerInterface> controller;
+
+    gz::sim::Model model;
+
+    std::vector<JointData> joints;
+
+    bool configured = false;
+};
+
+}
+
+GZ_ADD_PLUGIN(pluto_gazebo::ControllerManager, gz::sim::System, pluto_gazebo::ControllerManager::ISystemConfigure, pluto_gazebo::ControllerManager::ISystemPreUpdate)
+GZ_ADD_PLUGIN_ALIAS(pluto_gazebo::ControllerManager, "pluto_gazebo::ControllerManager")

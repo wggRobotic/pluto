@@ -11,6 +11,7 @@ public:
     virtual double get_gait_duration() { return 1.0;}
     virtual std::string get_gait_type() {return "";}
 
+    virtual void pub_walk_system_time(double time) {}
     virtual void pub_gait_types(const std::string& gait_types_string) {}
     virtual void pub_gait_times(std::array<double, 4>& times) {}
     virtual void pub_trajectories(std::array<LinearTrajectoryPoint, 4>& targets, std::array<LinearTrajectoryPoint, 4>& currents, double time) {}
@@ -18,7 +19,7 @@ public:
     virtual void pub_pd_values(std::array<joint_pd_values, 4>& pd_values, double time) {}
     virtual void pub_joint_state(RobotConfig& cfg, JointStates& js) {}
     virtual void pub_tf(Sophus::SE3d& pose, const std::string& parent, const std::string& child) {}
-    virtual void pub_sampled_swing_trajectory(uint32_t leg_i, const std::vector<Eigen::Vector3d>& trajectory) {}
+    virtual void pub_sampled_swing_trajectory(uint32_t leg_i, const std::vector<LinearTrajectoryPoint>& trajectory) {}
 
     virtual ~Communicator() {}
 

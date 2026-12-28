@@ -4,6 +4,7 @@ project(pluto)
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+set(CMAKE_MESSAGE_LOG_LEVEL WARNING)
 
 set(OUTPUT_DIR "${CMAKE_BINARY_DIR}/bin")
 
@@ -46,12 +47,12 @@ target_compile_options(pluto_control PRIVATE -Werror=return-type)
 target_link_options(pluto_control PRIVATE -Wl,--no-undefined)
 
 ###########################
-#------- Simulation ------#
+#--- Mujoco Simulation ---#
 ###########################
 
-option(BUILD_SIM "" ON)
+option(BUILD_MUJOCOC "" ON)
 
-if(BUILD_SIM)
+if(BUILD_MUJOCOC)
 
 find_package(mujoco REQUIRED)
 find_package(glfw3 REQUIRED)
@@ -61,7 +62,6 @@ find_package(rclcpp REQUIRED)
 find_package(rclcpp_lifecycle REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(sensor_msgs REQUIRED)
-find_package(visualization_msgs REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(tf2_msgs REQUIRED)
 find_package(trajectory_msgs REQUIRED)
@@ -82,7 +82,6 @@ target_link_libraries(pluto_sim PUBLIC
 
     geometry_msgs::geometry_msgs
     sensor_msgs::sensor_msgs
-    visualization_msgs::visualization_msgs
     std_msgs::std_msgs
     tf2_msgs::tf2_msgs
     trajectory_msgs::trajectory_msgs
@@ -94,6 +93,34 @@ target_link_options(pluto_sim PRIVATE -Wl,--no-undefined)
 
 pybind11_add_module(pluto src/python_bindings.cpp)
 target_link_libraries(pluto PRIVATE pluto_sim)
+
+endif()
+
+###########################
+#----- Gazebo Plugin -----#
+###########################
+
+option(BUILD_GAZEBO "" ON)
+
+if(BUILD_GAZEBO)
+
+find_package(gz-sim8 REQUIRED)
+find_package(gz-plugin2 REQUIRED COMPONENTS register)
+find_package(gz-transport13 REQUIRED)
+find_package(gz-msgs10 REQUIRED)
+find_package(pluginlib REQUIRED)
+find_package(controller_interface REQUIRED)
+
+add_library(pluto_gazebo SHARED src/gz_controller_manager.cpp)
+
+target_link_libraries(pluto_gazebo
+    gz-sim8::gz-sim8
+    gz-plugin2::register
+    gz-transport13::gz-transport13
+    gz-msgs10::gz-msgs10
+    pluginlib::pluginlib
+    controller_interface::controller_interface
+)
 
 endif()
 

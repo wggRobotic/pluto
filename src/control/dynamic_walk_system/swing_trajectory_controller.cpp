@@ -82,7 +82,7 @@ Eigen::Vector3d SwingTrajectoryController::plan(double start_time, const Eigen::
     for (uint32_t j = 0; j < traj.sampled_points.size(); j++)
     {
         double sample_time = start_time + (end_time - start_time) * (double)j / (double)(traj.sampled_points.size()-1);
-        traj.sampled_points[j] = eval(sample_time, leg_i).pos;
+        traj.sampled_points[j] = eval(sample_time, leg_i);
     }
     com->pub_sampled_swing_trajectory(leg_i, traj.sampled_points);
 
@@ -93,7 +93,7 @@ LinearTrajectoryPoint SwingTrajectoryController::eval(double t, uint32_t leg_i)
 {
     auto& traj = trajectories[leg_i];
 
-    LinearTrajectoryPoint p; t -= traj.start_time;
+    LinearTrajectoryPoint p{.time = t}; t -= traj.start_time;
 
     foot_trajectory_function_2d* func;
     if (t < traj.half_duration) func = &traj.func_I;

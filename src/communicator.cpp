@@ -15,6 +15,8 @@
 #include <tf2_msgs/msg/tf_message.hpp>
 #include <nav_msgs/msg/path.hpp>
 
+static inline rclcpp::Time to_ros_time(double time) {return rclcpp::Time((int64_t)(time * 1e9), RCL_SYSTEM_TIME); }
+
 template <typename NodeType>
 
 class ROSCommunicator : public Communicator, Logger, ParameterSpace
@@ -61,6 +63,8 @@ public:
 
         estimated_state_pub = node->template create_publisher<tf2_msgs::msg::TFMessage>("tf", 1);
         estimated_state_msg.transforms.resize(1);
+
+        walk_system_time_pub = node->template create_publisher<std_msgs::msg::Float64>("debug/walk_system_time", 1);
 
         gait_types_pub = node->template create_publisher<std_msgs::msg::String>("available_gait_types", rclcpp::QoS(1).transient_local());
 
@@ -116,6 +120,9 @@ public:
     rclcpp::Subscription<geometry_msgs::msg::PoseStamped>::SharedPtr pose_sub;
     common::Atomic<geometry_msgs::msg::TwistStamped> twist_msg; common::Atomic<geometry_msgs::msg::PoseStamped> pose_msg;
     double cmd_timeout;
+
+    rclcpp::Publisher<std_msgs::msg::Float64>::SharedPtr walk_system_time_pub;
+    std_msgs::msg::Float64 walk_system_time_msg;
 
     rclcpp::Publisher<std_msgs::msg::String>::SharedPtr gait_types_pub;
     std_msgs::msg::String gait_types_msg;
@@ -188,6 +195,11 @@ public:
         return cmd;
     }
 
+    virtual void pub_walk_system_time(double time) override
+    {
+        walk_system_time_msg.data = time; walk_system_time_pub->publish(walk_system_time_msg);
+    }
+
     virtual void pub_gait_types(const std::string& gait_types_string) override
     {
         gait_types_msg.data = gait_types_string;
@@ -218,7 +230,7 @@ public:
     
     virtual void pub_trajectories(std::array<LinearTrajectoryPoint, 4>& targets, std::array<LinearTrajectoryPoint, 4>& currents, double time) override
     {   if (!pub_debug_data) return;
-        target_trajectories_msg.header.stamp = current_trajectories_msg.header.stamp = rclcpp::Time((int64_t)(time * 1e9), RCL_SYSTEM_TIME);
+        target_trajectories_msg.header.stamp = current_trajectories_msg.header.stamp = to_ros_time(time);
 
         for (uint32_t i = 0; i < 4; i++)
         {
@@ -232,7 +244,7 @@ public:
 
     virtual void pub_mpc_data(std::array<Eigen::Vector3d, 4>& forces, uint32_t iteration_count, double frame_duration, double time) override
     {   if (!pub_debug_data) return;
-        mpc.ground_forces_msg.header.stamp = rclcpp::Time((int64_t)(time * 1e9), RCL_SYSTEM_TIME);
+        mpc.ground_forces_msg.header.stamp = to_ros_time(time);
 
         for (uint32_t i = 0; i < 4; i++)
         {
@@ -314,15 +326,16 @@ public:
         estimated_state_pub->publish(estimated_state_msg);
     }
 
-    virtual void pub_sampled_swing_trajectory(uint32_t leg_i, const std::vector<Eigen::Vector3d>& trajectory) override
+    virtual void pub_sampled_swing_trajectory(uint32_t leg_i, const std::vector<LinearTrajectoryPoint>& trajectory) override
     {   if (!pub_debug_data) return;
         swing_trajectories_msgs[leg_i].poses.resize(trajectory.size());
         for (uint32_t j = 0; j < trajectory.size(); j++)
         {
             swing_trajectories_msgs[leg_i].poses[j].header.frame_id = "base_link";
-            swing_trajectories_msgs[leg_i].poses[j].pose.position.x = trajectory[j].x();
-            swing_trajectories_msgs[leg_i].poses[j].pose.position.y = trajectory[j].y();
-            swing_trajectories_msgs[leg_i].poses[j].pose.position.z = trajectory[j].z();
+            swing_trajectories_msgs[leg_i].poses[j].header.stamp = to_ros_time(trajectory[j].time);
+            swing_trajectories_msgs[leg_i].poses[j].pose.position.x = trajectory[j].pos.x();
+            swing_trajectories_msgs[leg_i].poses[j].pose.position.y = trajectory[j].pos.y();
+            swing_trajectories_msgs[leg_i].poses[j].pose.position.z = trajectory[j].pos.z();
         }
 
         swing_trajectories_pubs[leg_i]->publish(swing_trajectories_msgs[leg_i]);

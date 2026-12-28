@@ -77,7 +77,7 @@ def main():
             "stance_kd" : [2.0, 1.0, 0.5]
         },
 
-        "swing_trajectory_sample_count" : 21,
+        "swing_trajectory_sample_count" : 41,
 
         "swing" : {
             "height" : 0.04,

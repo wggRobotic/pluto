@@ -45,7 +45,8 @@ RUN apt install -y python3-pip
 RUN pip3 install "pybind11[global]" --break-system-packages
 
 # ros2 libs
-RUN apt install -y ros-jazzy-rmw-cyclonedds-cpp ros-jazzy-xacro
+RUN apt update
+RUN apt install -y ros-jazzy-rmw-cyclonedds-cpp ros-jazzy-xacro ros-jazzy-ros2-control ros-jazzy-rviz2 ros-jazzy-ros-gz
 
 # qpOASES
 
@@ -62,3 +63,9 @@ WORKDIR /pluto
 
 RUN . /opt/ros/jazzy/setup.bash && export CMAKE_PREFIX_PATH="/lib_sources/urdfdom_headers/install:/lib_sources/urdfdom/install:$CMAKE_PREFIX_PATH" && \
     cmake -S . -B build/release -Wno-dev -DCMAKE_BUILD_TYPE=Release && cmake --build build/release --parallel 3
+
+COPY ./ros2_ws/src /pluto/ros2_ws/src
+WORKDIR /pluto/ros2_ws
+RUN source /opt/ros/jazzy/setup.bash && export CMAKE_PREFIX_PATH="/lib_sources/urdfdom_headers/install:/lib_sources/urdfdom/install:$CMAKE_PREFIX_PATH" && colcon build
+
+RUN apt clean && rm -rf /var/lib/apt/lists/*

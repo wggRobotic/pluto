@@ -4,7 +4,7 @@ bool DynamicWalkSystem::create()
 {
     std::string description;
 
-    if (parameter("load_description_from_file").asBool().get(true))
+    if (parameter("load_description_from_file").asBool().get(false))
     {
         auto path = parameter("description_path").asString().get("error");
         std::ifstream file(path); if (!file.is_open()) LOG_RETURN_FALSE("ERROR: Could not open file '%s'", path.c_str());
@@ -82,6 +82,7 @@ uint32_t DynamicWalkSystem::run_mpc()
 
 std::array<joint_pd_values, 4> DynamicWalkSystem::step(JointStates& js)
 {
+    com->pub_walk_system_time(js.time);
     com->pub_joint_state(cfg, js);
 
     std::array<leg_joint_frame, 4> leg_joint_frames;

@@ -9,7 +9,7 @@ struct TrajectoryPoint
     Eigen::Vector3d ang_vel = Eigen::Vector3d::Zero(), ang_acc = Eigen::Vector3d::Zero();
 };
 
-struct LinearTrajectoryPoint { Eigen::Vector3d pos = Eigen::Vector3d::Zero(), vel = Eigen::Vector3d::Zero(), acc = Eigen::Vector3d::Zero(); };
+struct LinearTrajectoryPoint { double time = 0; Eigen::Vector3d pos = Eigen::Vector3d::Zero(), vel = Eigen::Vector3d::Zero(), acc = Eigen::Vector3d::Zero(); };
 
 struct LegPhaseTarget
 {

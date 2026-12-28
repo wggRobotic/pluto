@@ -2,12 +2,12 @@
     "version": "0.2.0",
     "configurations": [
         {
-            "name": "Debug Pluto (GDB)",
+            "name": "Debug Pluto Mujoco (GDB)",
             "type": "cppdbg",
             "request": "launch",
 
             "program": "/usr/bin/python3",
-            "args": ["launch/sim.py", "-debug", "-p", "-mpc"],
+            "args": ["launch/mujoco.py", "-debug", "-p", "-mpc"],
 
             "cwd": "${workspaceFolder}",
 

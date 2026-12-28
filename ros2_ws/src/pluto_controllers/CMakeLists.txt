@@ -3,27 +3,32 @@ project(pluto_controllers)
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-set(BUILD_RSP OFF CACHE BOOL "Build feature A" FORCE)
-set(BUILD_SIM OFF CACHE BOOL "Build feature A" FORCE)
-
 add_subdirectory(../../.. ${CMAKE_BINARY_DIR}/pluto_build)
 
 find_package(ament_cmake REQUIRED)
 find_package(rclcpp REQUIRED)
+find_package(geometry_msgs REQUIRED)
+find_package(sensor_msgs REQUIRED)
 find_package(std_msgs REQUIRED)
+find_package(tf2_msgs REQUIRED)
+find_package(trajectory_msgs REQUIRED)
+find_package(nav_msgs REQUIRED)
 find_package(pluginlib REQUIRED)
 find_package(controller_interface REQUIRED)
 
-add_library(pluto_controllers SHARED
-  src/walk_system_controller.cpp
-)
+add_library(pluto_controllers SHARED src/walk_system_controller.cpp ../../../src/communicator.cpp)
 
 target_link_libraries(pluto_controllers pluto_control)
 
 ament_target_dependencies(pluto_controllers
   rclcpp
-  pluginlib
+  geometry_msgs
+  sensor_msgs
   std_msgs
+  tf2_msgs
+  trajectory_msgs
+  nav_msgs
+  pluginlib
   controller_interface
 )
 

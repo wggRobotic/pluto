@@ -21,7 +21,7 @@ public:
         Eigen::Vector3d start;
         foot_trajectory_function_2d func_I, func_II;
 
-        std::vector<Eigen::Vector3d> sampled_points;
+        std::vector<LinearTrajectoryPoint> sampled_points;
     }
     trajectories[4];
     Eigen::Vector3d base_positions[4];
