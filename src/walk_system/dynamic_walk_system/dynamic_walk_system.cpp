@@ -19,6 +19,10 @@ bool DynamicWalkSystem::create()
     if (description.empty()) LOG_RETURN_FALSE("ERROR: description is empty");
     if (!cfg.load_from_urdf(description)) LOG_RETURN_FALSE("ERROR: Failed to load urdf");
 
+    std::array<std::string, 12> joint_names_for_com;
+    for (uint32_t i = 0; i < 12; i++) joint_names_for_com[i] = cfg.legs[i/3].segments[i%3].joint.name;
+    com->set_joint_names(joint_names_for_com);
+
     gait_scheduler.create();
     for (uint32_t i = 0; i < 4; i++)
     {
@@ -83,7 +87,7 @@ uint32_t DynamicWalkSystem::run_mpc()
 std::array<joint_pd_values, 4> DynamicWalkSystem::step(JointStates& js)
 {
     com->pub_walk_system_time(js.time);
-    com->pub_joint_state(cfg, js);
+    com->pub_joint_state(js);
 
     std::array<leg_joint_frame, 4> leg_joint_frames;
 

@@ -1,5 +1,6 @@
-#include "control/static_walk_system/static_walk_system.hpp"
-#include "control/dynamic_walk_system/dynamic_walk_system.hpp"
+#include <static_walk_system/static_walk_system.hpp>
+#include <dynamic_walk_system/dynamic_walk_system.hpp>
+#include <ros_communicator.hpp>
 
 #include <mujoco/mujoco.h>
 #include <simulate/glfw_adapter.h>
@@ -129,7 +130,7 @@ public:
 
         dt = parameter("sim.dt").asDouble().get(0.001, 0.0, 0.1);
 
-        if (!(com = Communicator::create_communicator(pm))) LOG_RETURN_FALSE("ERROR: Failed to create communicator");
+        com = std::make_shared<ROSCommunicator<rclcpp::Node>>(pm, nullptr);
 
         if (dynamic_system) dynamic_walk = std::make_shared<DynamicWalkSystem>(pm, com);
         else                static_walk  = std::make_shared<StaticWalkSystem> (pm, com);

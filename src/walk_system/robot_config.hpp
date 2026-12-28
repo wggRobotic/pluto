@@ -3,7 +3,7 @@
 #include <sophus/se3.hpp>
 #include <stdint.h>
 
-#include "common.hpp"
+#include <pluto_common.hpp>
 
 
 class RobotConfig : public Logger, ParameterSpace

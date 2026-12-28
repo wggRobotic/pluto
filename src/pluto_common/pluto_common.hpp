@@ -12,6 +12,7 @@
 
 #include "parameter_space.hpp"
 #include "logger.hpp"
+#include "communicator.hpp"
 #include "data_types.hpp"
 
 namespace common {

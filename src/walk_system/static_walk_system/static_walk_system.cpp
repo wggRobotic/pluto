@@ -6,6 +6,10 @@ bool StaticWalkSystem::create()
     if (description.empty()) LOG_RETURN_FALSE("ERROR: description is empty");
     if (!cfg.load_from_urdf(description)) LOG_RETURN_FALSE("ERROR: Failed to load urdf");
 
+    std::array<std::string, 12> joint_names_for_com;
+    for (uint32_t i = 0; i < 12; i++) joint_names_for_com[i] = cfg.legs[i/3].segments[i%3].joint.name;
+    com->set_joint_names(joint_names_for_com);
+
     always_stance_pd = parameter("static_walk.always_stance_pd").asBool().get(false);
 
     cmd_filter.create();
@@ -23,7 +27,7 @@ bool StaticWalkSystem::create()
 
 std::array<joint_pd_values, 4> StaticWalkSystem::step(JointStates& js)
 {
-    com->pub_joint_state(cfg, js);
+    com->pub_joint_state(js);
 
     std::array<leg_joint_frame, 4> leg_joint_frames;
 

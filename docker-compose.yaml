@@ -48,12 +48,6 @@ services:
         source ros2_ws/install/setup.bash &&
         source /opt/ros/jazzy/setup.bash &&
         python3 launch/gazebo.py
-  
-  robot:
-    <<: *defaults
-  
-    container_name: pluto_robot
-    command: ros2 launch pluto_controllers robot.launch.py
 
   rviz:
     <<: *defaults

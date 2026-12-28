@@ -28,6 +28,8 @@ public:
         if (!sdf->HasElement("joints")) { gzerr << "No joints configured!\n"; return;}
         auto joints_element = sdf->GetElementImpl("joints");
 
+        joints.reserve(12);
+
         for (auto joint = joints_element->GetElement("joint"); joint; joint = joint->GetNextElement("joint"))
         {
             std::string name = joint->Get<std::string>();
@@ -52,7 +54,13 @@ public:
         if (joints.size() != 12) { gzerr << "Got " << joints.size() << "instead of 12 joints\n"; return;}
 
         controller = loader.createSharedInstance(sdf->Get<std::string>("controller_plugin"));
+
         unsigned int update_rate = sdf->Get<int>("controller_update_rate");
+        if (update_rate == 0) { gzerr << "controller_update_rate is zero\n"; return;}
+
+        max_torque = sdf->Get<double>("max_torque");
+        if (!(max_torque >= 1.0 || max_torque <= 100.0)) { gzerr << "max_torque has unusable value (" << max_torque << ")\n"; return;}
+
         control_dt = 1.0 / (double)update_rate;
         
         controller_interface::ControllerInterfaceParams params;
@@ -76,11 +84,13 @@ public:
             executor.spin();
         });
 
-        if (controller->on_configure(rclcpp_lifecycle::State()/*irrelevant*/) != controller_interface::CallbackReturn::SUCCESS) return;
+        if (controller->on_init() != controller_interface::CallbackReturn::SUCCESS) return;
 
         // ignore
         controller->state_interface_configuration();
         controller->command_interface_configuration();
+
+        if (controller->on_configure(rclcpp_lifecycle::State()/*irrelevant*/) != controller_interface::CallbackReturn::SUCCESS) return;
 
         std::vector<hardware_interface::LoanedCommandInterface> cmd_interfaces; cmd_interfaces.reserve(12*5);
         std::vector<hardware_interface::LoanedStateInterface> state_interfaces; state_interfaces.reserve(12*3);
@@ -133,27 +143,32 @@ public:
 
         if (sim_sec >= last_control_frame_time+control_dt)
         {
-            while (sim_sec >= last_control_frame_time+control_dt) last_control_frame_time+=control_dt;
-
             for (auto& j : joints)
             {
                 gz::sim::Joint gzJoint(j.entity);
 
-                auto pos = ecm.Component<gz::sim::components::JointPosition>(j.entity);
-                auto vel = ecm.Component<gz::sim::components::JointVelocity>(j.entity);
-                auto eff = ecm.Component<gz::sim::components::JointTransmittedWrench>(j.entity);
+                auto pos_comp = ecm.Component<gz::sim::components::JointPosition>(j.entity);
+                auto vel_comp = ecm.Component<gz::sim::components::JointVelocity>(j.entity);
+                auto eff_comp = ecm.Component<gz::sim::components::JointTransmittedWrench>(j.entity);
 
-                if (!pos || !vel || !eff) { gzerr << "No position, velocity or torque available for joint " << j.name << "\n"; continue;}
+                if (!pos_comp || !vel_comp || !eff_comp) { gzerr << "No position, velocity or torque available for joint " << j.name << "\n"; return;}
+                if (pos_comp->Data().empty() || vel_comp->Data().empty() || !eff_comp->Data().has_torque()) return;
+                
+                double pos = pos_comp->Data()[0];
+                double vel = vel_comp->Data()[0];
+                double eff = eff_comp->Data().torque().x() * j.axis.X() + eff_comp->Data().torque().y() * j.axis.Y() + eff_comp->Data().torque().z() * j.axis.Z();
 
-                double effort = eff->Data().torque().x() * j.axis.X() + eff->Data().torque().y() * j.axis.Y() + eff->Data().torque().z() * j.axis.Z();
-
-                j.state_ifs[0].set_value(pos->Data()[0]); j.state_ifs[1].set_value(vel->Data()[0]); j.state_ifs[2].set_value(effort);
+                if(!j.state_ifs[0].set_value<double>(pos)) RCLCPP_ERROR(controller->get_node()->get_logger(), "Could not set position state interface");
+                if(!j.state_ifs[1].set_value<double>(vel)) RCLCPP_ERROR(controller->get_node()->get_logger(), "Could not set velocity state interface");
+                if(!j.state_ifs[2].set_value<double>(eff)) RCLCPP_ERROR(controller->get_node()->get_logger(), "Could not set effort   state interface");
             }
-            
+
+            while (sim_sec >= last_control_frame_time+control_dt) last_control_frame_time+=control_dt;
+
             controller->update(rclcpp::Time(static_cast<int64_t>(sim_sec * 1e9), RCL_ROS_TIME), rclcpp::Duration(0ns));
         }
         
-        for (auto& j : joints)
+        if (last_control_frame_time > 0.0) for (auto& j : joints)
         {
             gz::sim::Joint gzJoint(j.entity);
 
@@ -169,7 +184,7 @@ public:
             auto torque_cmd = ecm.Component<gz::sim::components::JointForceCmd>(j.entity);
             if (!torque_cmd) { gzerr << "No torque commanding available for joint " << j.name << "\n"; continue;}
 
-            *torque_cmd = gz::sim::components::JointForceCmd({std::clamp(torque, -j.max_effort, j.max_effort)});
+            *torque_cmd = gz::sim::components::JointForceCmd({std::clamp(torque, -max_torque, max_torque)});
         }
     }
 
@@ -181,7 +196,6 @@ private:
 
         gz::sim::Entity entity;
         std::string name; 
-        double max_effort = 0.0;
 
         gz::math::Vector3d axis;
 
@@ -193,6 +207,7 @@ private:
     std::thread spin_thread;
 
     double last_control_frame_time = -1, control_dt;
+    double max_torque;
 
     pluginlib::ClassLoader<controller_interface::ControllerInterface> loader;
     std::shared_ptr<controller_interface::ControllerInterface> controller;

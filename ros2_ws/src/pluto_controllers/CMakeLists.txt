@@ -2,32 +2,22 @@ cmake_minimum_required(VERSION 3.5)
 project(pluto_controllers)
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
-add_subdirectory(../../.. ${CMAKE_BINARY_DIR}/pluto_build)
+add_subdirectory(../../../src/pluto_common ${CMAKE_BINARY_DIR}/pluto_build/pluto_common)
+add_subdirectory(../../../src/walk_system ${CMAKE_BINARY_DIR}/pluto_build/walk_system)
+add_subdirectory(../../../src/ros_communicator ${CMAKE_BINARY_DIR}/pluto_build/ros_communicator)
 
 find_package(ament_cmake REQUIRED)
-find_package(rclcpp REQUIRED)
-find_package(geometry_msgs REQUIRED)
-find_package(sensor_msgs REQUIRED)
-find_package(std_msgs REQUIRED)
-find_package(tf2_msgs REQUIRED)
-find_package(trajectory_msgs REQUIRED)
-find_package(nav_msgs REQUIRED)
 find_package(pluginlib REQUIRED)
 find_package(controller_interface REQUIRED)
 
-add_library(pluto_controllers SHARED src/walk_system_controller.cpp ../../../src/communicator.cpp)
+add_library(pluto_controllers SHARED src/walk_system_controller.cpp)
 
-target_link_libraries(pluto_controllers pluto_control)
+target_link_libraries(pluto_controllers PUBLIC walk_system ros_communicator)
 
-ament_target_dependencies(pluto_controllers
+ament_target_dependencies(pluto_controllers PUBLIC
   rclcpp
-  geometry_msgs
-  sensor_msgs
-  std_msgs
-  tf2_msgs
-  trajectory_msgs
-  nav_msgs
   pluginlib
   controller_interface
 )

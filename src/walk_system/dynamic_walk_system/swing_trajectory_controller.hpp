@@ -1,6 +1,6 @@
 #pragma once
 
-#include "common.hpp"
+#include <pluto_common.hpp>
 #include "../foot_trajectory_function.hpp"
 #include "communicator.hpp"
 

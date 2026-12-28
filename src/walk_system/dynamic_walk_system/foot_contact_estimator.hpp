@@ -1,6 +1,6 @@
 #pragma once
 
-#include "common.hpp"
+#include <pluto_common.hpp>
 
 class FootContactEstimator : public Logger, ParameterSpace
 {

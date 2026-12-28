@@ -2,7 +2,7 @@
 #include <pybind11/stl.h>
 
 #include <sstream>
-#include "common/parameter_space.hpp"
+#include <pluto_common.hpp>
 
 class ParameterSpaceManagerPY : public ParameterSpaceManager
 {

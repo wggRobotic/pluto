@@ -1,6 +1,6 @@
 #pragma once
 
-#include "common.hpp"
+#include <pluto_common.hpp>
 #include "mechanics_controller.hpp"
 
 using Matrix12x12 = Eigen::Matrix<double, 12, 12>;

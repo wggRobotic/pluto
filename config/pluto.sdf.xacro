@@ -89,10 +89,7 @@
           <parent>chassis</parent>
           <child>${prefix}_hip_segment</child>
 
-          <axis>
-            <xyz>1 0 0</xyz>
-            <limit> <lower>-1.0</lower> <upper>1.0</upper> <effort>10</effort> <velocity>0.2</velocity> </limit>
-          </axis>
+          <axis> <xyz>1 0 0</xyz> </axis>
         </joint>
 
         <link name="${prefix}_hip_segment">
@@ -107,10 +104,7 @@
           <parent>${prefix}_hip_segment</parent>
           <child>${prefix}_thigh_segment</child>
 
-          <axis>
-            <xyz>0 1 0</xyz>
-            <limit> <lower>-2.5</lower> <upper>2.5</upper> <effort>10</effort> <velocity>0.2</velocity> </limit>
-          </axis>
+          <axis> <xyz>0 1 0</xyz> </axis>
         </joint>
 
         <link name="${prefix}_thigh_segment">
@@ -125,10 +119,7 @@
           <parent>${prefix}_thigh_segment</parent>
           <child>${prefix}_shin_segment</child>
 
-          <axis>
-            <xyz>0 1 0</xyz>
-            <limit> <lower>-2.5</lower> <upper>-0.1</upper> <effort>10</effort> <velocity>0.2</velocity> </limit>
-          </axis>
+          <axis> <xyz>0 1 0</xyz> </axis>
         </joint>
 
         <link name="${prefix}_shin_segment">
@@ -179,7 +170,8 @@
         <config_file>config/walk_system.yaml</config_file>
         <controller_name>walk_system</controller_name>
         <controller_plugin>pluto_controllers/WalkSystemController</controller_plugin>
-        <controller_update_rate>1000</controller_update_rate>
+        <controller_update_rate>200</controller_update_rate>
+        <max_torque>12.0</max_torque>
 
         <joints>
           <joint>FL_hip_joint</joint> <joint>FL_shoulder_joint</joint> <joint>FL_knee_joint</joint>

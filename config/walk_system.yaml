@@ -1,7 +1,8 @@
 walk_system:
   ros__parameters:
 
-    ros.description_wait_tries : 20
+    mpc_rate: 50.0
+    ros.description_wait_tries : 5
     ros.pub_debug_data : True
 
     dynamic_system : False

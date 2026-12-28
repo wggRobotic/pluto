@@ -2,13 +2,14 @@
 
 #include <controller_interface/controller_interface.hpp>
 #include <hardware_interface/types/hardware_interface_type_values.hpp>
-#include <rclcpp_lifecycle/state.hpp>
 
 #include <sensor_msgs/msg/imu.hpp>
 
-#include <control/static_walk_system/static_walk_system.hpp>
-#include <control/dynamic_walk_system/dynamic_walk_system.hpp>
-#include <communicator.hpp>
+#include <static_walk_system/static_walk_system.hpp>
+#include <dynamic_walk_system/dynamic_walk_system.hpp>
+#include <ros_communicator.hpp>
+
+using namespace std::chrono;
 
 namespace pluto_controllers
 {
@@ -100,45 +101,86 @@ public:
 
     controller_interface::CallbackReturn on_init() override
     {
+        pm = std::make_shared<ParameterSpaceManagerROS>(get_node().get(), "", "");
+        com = std::make_shared<ROSCommunicator<rclcpp_lifecycle::LifecycleNode>>(pm, get_node());
+        dynamic_system = ParameterSpace(pm).parameter("dynamic_system").asBool().get(false);
+
+        auto joint_names = ParameterSpace(pm).parameter("joint_names").asStringArray().getStrict(12, 12);
+        if (!joint_names) { RCLCPP_ERROR(get_node()->get_logger(), "Config does not contain exactly 12 joint_names"); return controller_interface::CallbackReturn::ERROR; }
+        for (uint32_t i = 0; i < 12; i++) legs[i/3].joints[i%3].name = joint_names->at(i);
+        
+        return controller_interface::CallbackReturn::SUCCESS;
+    }
+
+    controller_interface::CallbackReturn on_shutdown(const rclcpp_lifecycle::State& previous_state) override
+    {
         return controller_interface::CallbackReturn::SUCCESS;
     }
 
     controller_interface::CallbackReturn on_configure(const rclcpp_lifecycle::State& previous_state) override
     {
-        pm = std::make_shared<ParameterSpaceManagerROS>(get_node().get(), "", "");
-        com = Communicator::create_communicator_from_ros2_lifecycle_node(pm, get_node().get());
-
-        if (!get_node()->has_parameter("dynamic_system")) get_node()->declare_parameter<bool>("dynamic_system", false);
-        dynamic_system = get_node()->get_parameter("dynamic_system").as_bool();
-
         if (dynamic_system)
         {
             dynamic_walk = std::make_shared<DynamicWalkSystem>(pm, com);
             if (!dynamic_walk->create()) return controller_interface::CallbackReturn::ERROR;
-            cfg = &dynamic_walk->cfg;
 
-            imu_sub = get_node()->create_subscription<sensor_msgs::msg::Imu>(
-                "imu", 1,
-                [this](sensor_msgs::msg::Imu::ConstSharedPtr msg) {
-                    TrajectoryPoint imu_point;
+            mpc_frame_dt = 1.0 / ParameterSpace(pm).parameter("mpc_rate").asDouble().get(30.0, 1.0, 1000.0);
 
-                    imu_point.lin_acc = Eigen::Vector3d(msg->linear_acceleration.x, msg->linear_acceleration.y, msg->linear_acceleration.z);
-                    imu_point.ang_vel = Eigen::Vector3d(msg->angular_velocity.x, msg->angular_velocity.y, msg->angular_velocity.z);
-                    imu_point.pose.so3().setQuaternion(Eigen::Quaterniond(msg->orientation.w, msg->orientation.x, msg->orientation.y, msg->orientation.z));
+            mpc_thread = std::thread([this](){
 
-                    walk_mutex.lock();
-                    dynamic_walk->update_imu(imu_point);
-                    walk_mutex.unlock();
+                while (!stop_mpc_thread.load())
+                {
+                    if (run_mpc_frame.load())
+                    {
+                        run_mpc_frame.store(false);
+
+                        walk_mutex.lock();
+                        dynamic_walk->copy_to_mpc();
+                        walk_mutex.unlock();
+
+                        dynamic_walk->run_mpc();
+
+                        walk_mutex.lock();
+                        dynamic_walk->copy_from_mpc();
+                        walk_mutex.unlock();   
+                    }
+                    else rclcpp::sleep_for(1000000ns);
                 }
-            );
+            });
         }
         else
         {
             static_walk = std::make_shared<StaticWalkSystem>(pm, com);
             if (!static_walk->create()) return controller_interface::CallbackReturn::ERROR;
-            cfg = &static_walk->cfg;
         }
 
+        imu_sub = get_node()->create_subscription<sensor_msgs::msg::Imu>(
+            "imu", 1,
+            [this](sensor_msgs::msg::Imu::ConstSharedPtr msg) {
+                TrajectoryPoint imu_point;
+
+                imu_point.lin_acc = Eigen::Vector3d(msg->linear_acceleration.x, msg->linear_acceleration.y, msg->linear_acceleration.z);
+                imu_point.ang_vel = Eigen::Vector3d(msg->angular_velocity.x, msg->angular_velocity.y, msg->angular_velocity.z);
+                imu_point.pose.so3().setQuaternion(Eigen::Quaterniond(msg->orientation.w, msg->orientation.x, msg->orientation.y, msg->orientation.z));
+
+                walk_mutex.lock();
+                if (dynamic_system) dynamic_walk->update_imu(imu_point);
+                else                static_walk->update_imu(imu_point);
+                walk_mutex.unlock();
+            }
+        );
+
+        return controller_interface::CallbackReturn::SUCCESS;
+    }
+
+    controller_interface::CallbackReturn on_cleanup(const rclcpp_lifecycle::State& previous_state) override
+    {
+        if (dynamic_system)
+        {
+            stop_mpc_thread.store(true);
+            if (mpc_thread.joinable()) mpc_thread.join();
+        }
+        
         return controller_interface::CallbackReturn::SUCCESS;
     }
 
@@ -150,7 +192,7 @@ public:
         
         for (int i = 0; i < 12; i++)
         {
-            auto prefix = cfg->legs[i/3].segments[i%3].joint.name + "/";
+            auto prefix = legs[i/3].joints[i%3].name + "/";
 
             conf.names.push_back(prefix+hardware_interface::HW_IF_POSITION);
             conf.names.push_back(prefix+hardware_interface::HW_IF_VELOCITY);
@@ -167,7 +209,7 @@ public:
         
         for (int i = 0; i < 12; i++)
         {
-            auto prefix = cfg->legs[i/3].segments[i%3].joint.name + "/";
+            auto prefix = legs[i/3].joints[i%3].name + "/";
 
             conf.names.push_back(prefix+"position");
             conf.names.push_back(prefix+"velocity");
@@ -183,9 +225,9 @@ public:
         for (uint32_t l = 0; l < 4; l++) for (uint32_t j = 0; j < 3; j++)
         {
         #define get_if(type, element, interface)\
-            if ((legs[l].joints[j].type.element = get_##type##_interface_id(cfg->legs[l].segments[j].joint.name, interface)) == -1)\
+            if ((legs[l].joints[j].type.element = get_##type##_interface_id(legs[l].joints[j].name, interface)) == -1)\
             {\
-                RCLCPP_ERROR(get_node()->get_logger(), #type" interface %s/%s not found", cfg->legs[l].segments[j].joint.name.c_str(), interface);\
+                RCLCPP_ERROR(get_node()->get_logger(), #type" interface %s/%s not found", legs[l].joints[j].name.c_str(), interface);\
                 return controller_interface::CallbackReturn::ERROR;\
             }
 
@@ -203,6 +245,11 @@ public:
         return controller_interface::CallbackReturn::SUCCESS;
     }
 
+    controller_interface::CallbackReturn on_deactivate(const rclcpp_lifecycle::State& previous_state) override
+    {
+        return controller_interface::CallbackReturn::SUCCESS;
+    }
+
     controller_interface::return_type update(const rclcpp::Time& time, const rclcpp::Duration& period) override
     {
         double sec_time = time.seconds();
@@ -216,12 +263,12 @@ public:
         #define get_state_if_val(element, js_element, interface)\
             if (auto opt_##element = state_interfaces_[legs[l].joints[j].state.element].get_optional(); !opt_##element)\
             {\
-                RCLCPP_ERROR(get_node()->get_logger(), "state if %s/%s is empty", cfg->legs[l].segments[j].joint.name.c_str(), interface);\
+                RCLCPP_ERROR(get_node()->get_logger(), "state if %s/%s is empty", legs[l].joints[j].name.c_str(), interface);\
                 return controller_interface::return_type::ERROR;\
             }\
             else if (!std::isfinite(opt_##element.value()))\
             {\
-                RCLCPP_ERROR(get_node()->get_logger(), "state if %s/%s is has invalid value %f", cfg->legs[l].segments[j].joint.name.c_str(), interface, opt_##element.value());\
+                RCLCPP_ERROR(get_node()->get_logger(), "state if %s/%s is has invalid value %f", legs[l].joints[j].name.c_str(), interface, opt_##element.value());\
                 return controller_interface::return_type::ERROR;\
             }\
             else js.legs[l].js_element[j] = opt_##element.value();\
@@ -232,13 +279,16 @@ public:
         }
 
         std::array<joint_pd_values, 4> pd_values;
-        if (dynamic_system)
+        walk_mutex.lock();
+        if (dynamic_system) pd_values = dynamic_walk->step(js);
+        else                pd_values = static_walk->step(js);
+        walk_mutex.unlock();
+
+        if (last_mpc_start_time + mpc_frame_dt <= js.time)
         {
-            walk_mutex.lock();
-            pd_values = dynamic_walk->step(js);
-            walk_mutex.unlock();
+            last_mpc_start_time = js.time;
+            run_mpc_frame.store(true);
         }
-        else pd_values = static_walk->step(js);
         
 
         for (uint32_t l = 0; l < 4; l++) for (uint32_t j = 0; j < 3; j++)
@@ -275,9 +325,11 @@ private:
     }
 
     std::mutex walk_mutex;
+    std::atomic<bool> run_mpc_frame{false}, stop_mpc_thread{false};
+    std::thread mpc_thread;
+
     std::shared_ptr<StaticWalkSystem> static_walk;
     std::shared_ptr<DynamicWalkSystem> dynamic_walk;
-    RobotConfig* cfg;
     std::shared_ptr<Communicator> com;
 
     rclcpp::Subscription<sensor_msgs::msg::Imu>::SharedPtr imu_sub;
@@ -287,6 +339,7 @@ private:
     {
         struct
         {
+            std::string name;
             struct { int32_t pos, vel, eff; } state;
             struct { int32_t pos, vel, eff, kp, kd; } cmd;
         } joints[3];
@@ -294,6 +347,7 @@ private:
 
     double start_time = -1;
     bool dynamic_system;
+    double mpc_frame_dt, last_mpc_start_time = -1;
 };
 
 } 

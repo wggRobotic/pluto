@@ -1,6 +1,6 @@
 #pragma once
 
-#include "common.hpp"
+#include <pluto_common.hpp>
 #include "robot_config.hpp"
 
 struct leg_joint_frame{ Eigen::Vector3d q, q_dot, q_dotdot; };
