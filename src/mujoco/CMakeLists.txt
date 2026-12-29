@@ -2,7 +2,6 @@ cmake_minimum_required(VERSION 3.5)
 
 find_package(mujoco REQUIRED)
 find_package(glfw3 REQUIRED)
-find_package(pybind11 REQUIRED)
 
 add_library(pluto_mujoco STATIC sim.cpp simulate_mod.cpp)
 

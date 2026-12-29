@@ -25,10 +25,16 @@ services:
     container_name: pluto_rsp
     command: python3 launch/rsp.py
 
-  mujoco:
+  robot:
     <<: *defaults
     build:
       dockerfile: dockerfile
+
+    container_name: pluto_robot
+    command: python3 launch/robot.py
+
+  mujoco:
+    <<: *defaults
     devices:
       - /dev/dri:/dev/dri
 

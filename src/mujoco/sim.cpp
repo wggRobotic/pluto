@@ -6,8 +6,8 @@
 #include <simulate/glfw_adapter.h>
 #include "simulate_mod.hpp"
 
-std::atomic_int interrupt = 0;
-void handle_sigint(int sig) {printf("Caught interrupt, exiting ... \n"); fflush(stdout); interrupt.store(1);}
+static std::atomic_int interrupt = 0;
+static void handle_sigint(int sig) {printf("Caught interrupt, exiting ... \n"); fflush(stdout); interrupt.store(1);}
 
 class Simulator : public Logger, ParameterSpace
 {
@@ -188,6 +188,7 @@ public:
 
     void run()
     {
+        signal(SIGINT, handle_sigint);
         if (!init()) return;
 
         bool start_paused = parameter("sim.start_paused").asBool().get(false);
@@ -208,8 +209,6 @@ public:
         
         while (!sim_created.load()) common::sleep(0.001);
         sim->Load(m, d, "");
-
-        signal(SIGINT, handle_sigint);
 
         double last_time = -1, measured_rt, last_measured_rt_gui_update_time = -1;
 

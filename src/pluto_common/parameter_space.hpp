@@ -121,6 +121,16 @@ public:
         return std::move(p);
     }
 
+    template<typename U = T, typename = std::enable_if_t<std::is_same_v<U, std::string>>>
+    std::optional<T> getStrict(bool can_be_empty, std::optional<size_t> max_size, bool exist_log = true)
+    {
+        auto p = getStrict(exist_log);
+        if (p && !can_be_empty && p->empty())       { manager->Log("ERROR: '%s%s' is not allowed to be empty string", manager->name_space.c_str(), name.c_str()); return std::nullopt; }
+        if (p && max_size && p->size() > *max_size) { manager->Log("ERROR: '%s%s' \"%s\".size > %zu", manager->name_space.c_str(), name.c_str(), p->c_str(), *max_size); return std::nullopt; }
+
+        return std::move(p);
+    }
+
     template<typename U = T, typename = std::enable_if_t<is_vector<U>::value>>
     std::optional<T> getStrict(uint32_t min_length, uint32_t max_length, bool exist_log = true)
     {

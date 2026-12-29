@@ -98,10 +98,6 @@ Start with F5 or in the debug section in the left sidebar.
 
 # ROS2 Integration
 
-## rviz plugins
-
-`ros2_ws/src/pluto_rviz_plugins` contains rviz2 plugins for visualizing pluto better
-
 ## Rviz2
 
 Run `rviz2 -d config/pluto.rviz` to visualize robot state, its (estimated) frame in the world and the planned swing trajectories. You need to have the `pluto_rviz_plugins` package installed.

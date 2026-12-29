@@ -140,9 +140,11 @@ public:
     pybind11::dict dict;
 };
 
+void robot_main(const std::shared_ptr<ParameterSpaceManager>& pm);
+
 void run_robot(const pybind11::dict& parameters)
 {
-    
+    robot_main(std::make_shared<ParameterSpaceManagerPY>(parameters, ""));
 }
 
 void sim_main(const std::shared_ptr<ParameterSpaceManager>& pm);
