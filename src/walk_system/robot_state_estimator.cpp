@@ -20,9 +20,9 @@ bool RobotStateEstimator::create()
     return true;
 }
 
-TrajectoryPoint RobotStateEstimator::estimate_state(TrajectoryPoint& body_imu_data, leg_mechanics (&mechanics)[4], std::array<double, 4>& contact_trusts, double time)
+TrajectoryPoint RobotStateEstimator::estimate_state(ImuData& body_imu_data, leg_mechanics (&mechanics)[4], std::array<double, 4>& contact_trusts, double time)
 {
-    Eigen::Vector3d a = body_imu_data.pose.so3() * body_imu_data.lin_acc + Eigen::Vector3d(0, 0, -9.81);
+    Eigen::Vector3d a = body_imu_data.orientation * body_imu_data.lin_acc + Eigen::Vector3d(0, 0, -9.81);
 
     if (last_time < 0) // initialize
     {
@@ -31,7 +31,7 @@ TrajectoryPoint RobotStateEstimator::estimate_state(TrajectoryPoint& body_imu_da
         Eigen::Vector3d p_rel[4];
         for (uint32_t i = 0; i < 4; i++)
         {
-            p_rel[i] = body_imu_data.pose.so3() * mechanics[i].foot.pos + Eigen::Vector3d(0, 0, -cfg->legs[i].foot_radius);
+            p_rel[i] = body_imu_data.orientation * mechanics[i].foot.pos + Eigen::Vector3d(0, 0, -cfg->legs[i].foot_radius);
             x_hat(2) -= p_rel[i].z() / 4.0;
         }
 
@@ -81,8 +81,8 @@ TrajectoryPoint RobotStateEstimator::estimate_state(TrajectoryPoint& body_imu_da
             R           (     24+  i,      24+  i) *= (1.0 + (1.0 - contact_trusts[i]) * high_suspect_number);
 
 
-            ps.segment<3>(3*i) = -(body_imu_data.pose.so3() * mechanics[i].foot.pos) + Eigen::Vector3d(0, 0, cfg->legs[i].foot_radius);
-            vs.segment<3>(3*i) = (1.0 - contact_trusts[i]) * v0 - contact_trusts[i] * (body_imu_data.pose.so3() * (body_imu_data.ang_vel.cross(mechanics[i].foot.pos) + mechanics[i].foot.vel));
+            ps.segment<3>(3*i) = -(body_imu_data.orientation * mechanics[i].foot.pos) + Eigen::Vector3d(0, 0, cfg->legs[i].foot_radius);
+            vs.segment<3>(3*i) = (1.0 - contact_trusts[i]) * v0 - contact_trusts[i] * (body_imu_data.orientation * (body_imu_data.ang_vel.cross(mechanics[i].foot.pos) + mechanics[i].foot.vel));
             
             pzs(i) = (1.0 - contact_trusts[i]) * (p0(2) - ps(3*i+2));
         }
@@ -108,9 +108,9 @@ TrajectoryPoint RobotStateEstimator::estimate_state(TrajectoryPoint& body_imu_da
     }
     
     TrajectoryPoint state;
-    state.pose = Sophus::SE3d(body_imu_data.pose.so3(), x_hat.segment<3>(0));
+    state.pose = Sophus::SE3d(body_imu_data.orientation, x_hat.segment<3>(0));
     state.lin_vel = x_hat.segment<3>(3);
-    state.ang_vel = body_imu_data.pose.so3() * body_imu_data.ang_vel;
+    state.ang_vel = body_imu_data.orientation * body_imu_data.ang_vel;
     state.lin_acc = a;
 
     last_time = time;

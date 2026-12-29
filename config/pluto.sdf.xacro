@@ -152,13 +152,24 @@
         <xacro:box_col_vis name="rear" size_x="0.035" size_y="0.114" size_z="0.075" xyz="-0.1705 0 0" rgba="1.0 0.6 0.0 1.0"/>
       </link>
 
-      <link name="imu"/>
-
       <joint name="imu_joint" type="fixed">
         <pose relative_to="chassis">0 0 0 0 0 0</pose>
         <parent>chassis</parent>
         <child>imu</child>
       </joint>
+
+      <link name="imu">
+        <pose relative_to="imu_joint">0 0 0 0 0 0</pose>
+
+        <sensor name="imu_sim" type="imu">
+          <always_on>1</always_on>
+          <update_rate>100</update_rate>
+          <visualize>true</visualize>
+          <topic>imu</topic>
+          <enable_metrics>true</enable_metrics>
+          <gz_frame_id>imu</gz_frame_id>
+        </sensor>
+      </link>
 
       <xacro:leg prefix="FL" sign_x="1" sign_y="1"/>
       <xacro:leg prefix="FR" sign_x="1" sign_y="-1"/>

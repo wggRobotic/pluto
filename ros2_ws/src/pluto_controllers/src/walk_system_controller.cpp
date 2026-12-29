@@ -3,10 +3,7 @@
 #include <controller_interface/controller_interface.hpp>
 #include <hardware_interface/types/hardware_interface_type_values.hpp>
 
-#include <sensor_msgs/msg/imu.hpp>
-
-#include <static_walk_system/static_walk_system.hpp>
-#include <dynamic_walk_system/dynamic_walk_system.hpp>
+#include <walk_system_manager.hpp>
 #include <ros_communicator.hpp>
 
 using namespace std::chrono;
@@ -105,8 +102,6 @@ public:
         com = ROSCommunicator::construct_from_lifecycle_node(pm, get_node());
         if (!com) return controller_interface::CallbackReturn::ERROR;
 
-        dynamic_system = ParameterSpace(pm).parameter("dynamic_system").asBool().get(false);
-
         auto joint_names = ParameterSpace(pm).parameter("joint_names").asStringArray().getStrict(12, 12);
         if (!joint_names) { RCLCPP_ERROR(get_node()->get_logger(), "Config does not contain exactly 12 joint_names"); return controller_interface::CallbackReturn::ERROR; }
         for (uint32_t i = 0; i < 12; i++) legs[i/3].joints[i%3].name = joint_names->at(i);
@@ -116,73 +111,20 @@ public:
 
     controller_interface::CallbackReturn on_shutdown(const rclcpp_lifecycle::State& previous_state) override
     {
+        walk_system_manager->destroy();
         return controller_interface::CallbackReturn::SUCCESS;
     }
 
     controller_interface::CallbackReturn on_configure(const rclcpp_lifecycle::State& previous_state) override
     {
-        if (dynamic_system)
-        {
-            dynamic_walk = std::make_shared<DynamicWalkSystem>(pm, com);
-            if (!dynamic_walk->create()) return controller_interface::CallbackReturn::ERROR;
-
-            mpc_frame_dt = 1.0 / ParameterSpace(pm).parameter("mpc_rate").asDouble().get(30.0, 1.0, 1000.0);
-
-            mpc_thread = std::thread([this](){
-
-                while (!stop_mpc_thread.load())
-                {
-                    if (run_mpc_frame.load())
-                    {
-                        run_mpc_frame.store(false);
-
-                        walk_mutex.lock();
-                        dynamic_walk->copy_to_mpc();
-                        walk_mutex.unlock();
-
-                        dynamic_walk->run_mpc();
-
-                        walk_mutex.lock();
-                        dynamic_walk->copy_from_mpc();
-                        walk_mutex.unlock();   
-                    }
-                    else rclcpp::sleep_for(1000000ns);
-                }
-            });
-        }
-        else
-        {
-            static_walk = std::make_shared<StaticWalkSystem>(pm, com);
-            if (!static_walk->create()) return controller_interface::CallbackReturn::ERROR;
-        }
-
-        imu_sub = get_node()->create_subscription<sensor_msgs::msg::Imu>(
-            "imu", 1,
-            [this](sensor_msgs::msg::Imu::ConstSharedPtr msg) {
-                TrajectoryPoint imu_point;
-
-                imu_point.lin_acc = Eigen::Vector3d(msg->linear_acceleration.x, msg->linear_acceleration.y, msg->linear_acceleration.z);
-                imu_point.ang_vel = Eigen::Vector3d(msg->angular_velocity.x, msg->angular_velocity.y, msg->angular_velocity.z);
-                imu_point.pose.so3().setQuaternion(Eigen::Quaterniond(msg->orientation.w, msg->orientation.x, msg->orientation.y, msg->orientation.z));
-
-                walk_mutex.lock();
-                if (dynamic_system) dynamic_walk->update_imu(imu_point);
-                else                static_walk->update_imu(imu_point);
-                walk_mutex.unlock();
-            }
-        );
+        walk_system_manager = std::make_shared<WalkSystemManager>(pm, com);
+        if (!walk_system_manager->create(true)) return controller_interface::CallbackReturn::FAILURE;
 
         return controller_interface::CallbackReturn::SUCCESS;
     }
 
     controller_interface::CallbackReturn on_cleanup(const rclcpp_lifecycle::State& previous_state) override
     {
-        if (dynamic_system)
-        {
-            stop_mpc_thread.store(true);
-            if (mpc_thread.joinable()) mpc_thread.join();
-        }
-        
         return controller_interface::CallbackReturn::SUCCESS;
     }
 
@@ -254,11 +196,7 @@ public:
 
     controller_interface::return_type update(const rclcpp::Time& time, const rclcpp::Duration& period) override
     {
-        double sec_time = time.seconds();
-        if (start_time < 0) start_time = sec_time;
-
-        JointStates js;
-        js.time = sec_time - start_time;
+        JointStates js; js.time = time.seconds();
 
         for (uint32_t l = 0; l < 4; l++) for (uint32_t j = 0; j < 3; j++)
         {
@@ -280,18 +218,12 @@ public:
             get_state_if_val(eff, torque, "effort")
         }
 
-        std::array<joint_pd_values, 4> pd_values;
-        walk_mutex.lock();
-        if (dynamic_system) pd_values = dynamic_walk->step(js);
-        else                pd_values = static_walk->step(js);
-        walk_mutex.unlock();
+        std::array<joint_pd_values, 4> pd_values; // all values default constructed to 0
 
-        if (last_mpc_start_time + mpc_frame_dt <= js.time)
-        {
-            last_mpc_start_time = js.time;
-            run_mpc_frame.store(true);
-        }
-        
+        ImuData imu_data = com->get_imu_data();
+
+        controller_interface::return_type result = controller_interface::return_type::OK;
+        if (imu_data.time > 0.0) if (!walk_system_manager->step(js, imu_data, pd_values)) result = controller_interface::return_type::ERROR;
 
         for (uint32_t l = 0; l < 4; l++) for (uint32_t j = 0; j < 3; j++)
         {
@@ -302,7 +234,7 @@ public:
             command_interfaces_[legs[l].joints[j].cmd.kd].set_value(pd_values[l].kd(j, j));
         }
 
-        return controller_interface::return_type::OK;
+        return result;
     }
 
 private:
@@ -326,15 +258,8 @@ private:
         return -1;
     }
 
-    std::mutex walk_mutex;
-    std::atomic<bool> run_mpc_frame{false}, stop_mpc_thread{false};
-    std::thread mpc_thread;
-
-    std::shared_ptr<StaticWalkSystem> static_walk;
-    std::shared_ptr<DynamicWalkSystem> dynamic_walk;
+    std::shared_ptr<WalkSystemManager> walk_system_manager;
     std::shared_ptr<Communicator> com;
-
-    rclcpp::Subscription<sensor_msgs::msg::Imu>::SharedPtr imu_sub;
     std::shared_ptr<ParameterSpaceManagerROS> pm;
 
     struct
@@ -346,10 +271,6 @@ private:
             struct { int32_t pos, vel, eff, kp, kd; } cmd;
         } joints[3];
     } legs [4];
-
-    double start_time = -1;
-    bool dynamic_system;
-    double mpc_frame_dt, last_mpc_start_time = -1;
 };
 
 } 

@@ -13,6 +13,7 @@ public:
     virtual RobotCommand get_cmd() { return RobotCommand();}
     virtual double get_gait_duration() { return 1.0;}
     virtual std::string get_gait_type() {return "";}
+    virtual ImuData get_imu_data() { return ImuData(); } 
 
     virtual void pub_walk_system_time(double time) {}
     virtual void pub_gait_types(const std::string& gait_types_string) {}

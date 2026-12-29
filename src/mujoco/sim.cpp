@@ -1,5 +1,4 @@
-#include <static_walk_system/static_walk_system.hpp>
-#include <dynamic_walk_system/dynamic_walk_system.hpp>
+#include <walk_system_manager.hpp>
 
 #include <mujoco/mujoco.h>
 #include <simulate/glfw_adapter.h>
@@ -12,11 +11,10 @@ class Simulator : public Logger, ParameterSpace
 {
 public:
     Simulator(const std::shared_ptr<ParameterSpaceManager>& pm, const std::shared_ptr<Communicator>& com) :
-        Logger("simulator"), ParameterSpace(pm), com(com), static_walk(pm, com), dynamic_walk(pm, com) {}
+        Logger("simulator"), ParameterSpace(pm), com(com), walk_system_manager(pm, com) {}
 
     std::shared_ptr<Communicator> com;
-    StaticWalkSystem static_walk;
-    DynamicWalkSystem dynamic_walk;
+    WalkSystemManager walk_system_manager;
 
     std::thread gui_thread;
     mjvCamera cam; mjvOption opt; mjvPerturb pert;
@@ -25,8 +23,6 @@ public:
 
     std::unique_ptr<mujoco::SimulateMod> sim;
     std::atomic<bool> sim_created{false};
-    
-    bool dynamic_system;
 
     struct {
         int32_t history_save_period, physics_frame_basis, click_frame_basis;
@@ -40,12 +36,12 @@ public:
 
     struct { int acc_id, acc_addr, gyro_id, gyro_addr, quat_id, quat_addr; } imu;
 
-    TrajectoryPoint imu_data;
+    ImuData imu_data_on_hw, imu_data;
 
     struct { std::string name; int aid, jid, ctrl_adr; double initial_pos; } actuators[12];
 
     JointStates joint_states;
-    std::array<joint_pd_values, 4> pd, pd_rec;
+    std::array<joint_pd_values, 4> pd, pd_on_hw;
 
     void step()
     {
@@ -53,59 +49,51 @@ public:
 
         if (step_counter % steps.imu_period == 0) 
         {
-            imu_data.ang_vel = Eigen::Vector3d(d->sensordata[imu.gyro_addr], d->sensordata[imu.gyro_addr+1], d->sensordata[imu.gyro_addr+2]);
-            imu_data.lin_acc = Eigen::Vector3d(d->sensordata[imu.acc_addr],  d->sensordata[imu.acc_addr +1], d->sensordata[imu.acc_addr +2]);
-            imu_data.pose.so3().setQuaternion(Eigen::Quaterniond(d->sensordata[imu.quat_addr], d->sensordata[imu.quat_addr+1], d->sensordata[imu.quat_addr+2], d->sensordata[imu.quat_addr+3]));
+            imu_data_on_hw.time = d->time;
+            imu_data_on_hw.ang_vel = Eigen::Vector3d(d->sensordata[imu.gyro_addr], d->sensordata[imu.gyro_addr+1], d->sensordata[imu.gyro_addr+2]);
+            imu_data_on_hw.lin_acc = Eigen::Vector3d(d->sensordata[imu.acc_addr],  d->sensordata[imu.acc_addr +1], d->sensordata[imu.acc_addr +2]);
+            imu_data_on_hw.orientation.setQuaternion(Eigen::Quaterniond(d->sensordata[imu.quat_addr], d->sensordata[imu.quat_addr+1], d->sensordata[imu.quat_addr+2], d->sensordata[imu.quat_addr+3]));
         }
 
-        if (step_counter % steps.imu_period == steps.imu_delay)
-        {
-            if (dynamic_system) dynamic_walk.update_imu(imu_data);
-            else                 static_walk.update_imu(imu_data);
-        }
+        if (step_counter % steps.imu_period == steps.imu_delay) imu_data = imu_data_on_hw;
 
         if (step_counter % steps.motor_loop_period == 0)
         {
             for (uint32_t i = 0; i < 12; i++)
             {
+                joint_states.time = d->time;
                 joint_states.legs[i/3].pos[i%3]    = d->qpos[m->jnt_qposadr[actuators[i].jid]];
                 joint_states.legs[i/3].vel[i%3]    = d->qvel[m->jnt_dofadr[actuators[i].jid]];
                 joint_states.legs[i/3].torque[i%3] = d->qfrc_actuator[m->jnt_dofadr[actuators[i].jid]];
             }
         }
 
-        if (dynamic_system) if (step_counter - last_mpc_start_step >= current_mpc_delay && current_mpc_delay != 0)
+        if (walk_system_manager.system_type == WalkSystemManager::SystemType::DYNAMIC) if (step_counter - last_mpc_start_step >= current_mpc_delay && current_mpc_delay != 0)
         {
             current_mpc_delay = 0;
-            dynamic_walk.copy_from_mpc();
+            walk_system_manager.dynamic_walk.copy_from_mpc();
         }
 
-        if (step_counter % steps.motor_loop_period == steps.motor_feedback_delay)
-        {
-            joint_states.time = d->time;
+        if (step_counter % steps.motor_loop_period == steps.motor_feedback_delay) walk_system_manager.step(joint_states, imu_data, pd);
 
-            if (dynamic_system) pd = dynamic_walk.step(joint_states);
-            else                pd =  static_walk.step(joint_states);
-        }
-
-        if (dynamic_system) if (step_counter - last_mpc_start_step >= steps.mpc_loop_period && current_mpc_delay == 0)
+        if (walk_system_manager.system_type == WalkSystemManager::SystemType::DYNAMIC) if (step_counter - last_mpc_start_step >= steps.mpc_loop_period && current_mpc_delay == 0)
         {
             last_mpc_start_step = step_counter;
-            dynamic_walk.copy_to_mpc();
-            current_mpc_delay = steps.mpc_base_delay + steps.mpc_iteration_delay * dynamic_walk.run_mpc() + 1;
+            walk_system_manager.dynamic_walk.copy_to_mpc();
+            current_mpc_delay = steps.mpc_base_delay + steps.mpc_iteration_delay * walk_system_manager.dynamic_walk.run_mpc() + 1;
         }
 
         if (step_counter % steps.motor_loop_period == steps.motor_feedback_delay + steps.control_frame_delay + steps.motor_command_delay)
         {
-            pd_rec = pd;
+            pd_on_hw = pd;
         }
 
         for (uint32_t l = 0; l < 4; l++) for (uint32_t j = 0; j < 3; j++)
         {
             d->ctrl[actuators[l*3+j].ctrl_adr] =
-                pd_rec[l].kp(j, j) * (pd_rec[l].q_target[j]     - d->qpos[m->jnt_qposadr[actuators[l*3+j].jid]]) +
-                pd_rec[l].kd(j, j) * (pd_rec[l].q_dot_target[j] - d->qvel[m->jnt_dofadr [actuators[l*3+j].jid]]) +
-                pd_rec[l].ff_torque[j];
+                pd_on_hw[l].kp(j, j) * (pd_on_hw[l].q_target[j]     - d->qpos[m->jnt_qposadr[actuators[l*3+j].jid]]) +
+                pd_on_hw[l].kd(j, j) * (pd_on_hw[l].q_dot_target[j] - d->qvel[m->jnt_dofadr [actuators[l*3+j].jid]]) +
+                pd_on_hw[l].ff_torque[j];
         }
 
         mj_step(m, d);
@@ -114,9 +102,7 @@ public:
 
     bool init()
     {
-        dynamic_system = parameter("dynamic_system").asBool().get(false);
-        
-        steps.history_save_period  = parameter("sim.steps.history_save_period") .asInt().get(5,  0, std::nullopt);
+        steps.history_save_period  = parameter("sim.steps.history_save_period") .asInt().get(5,  1, std::nullopt);
         steps.physics_frame_basis  = parameter("sim.steps.physics_frame_basis") .asInt().get(25, 0, std::nullopt);
         steps.click_frame_basis    = parameter("sim.steps.click_frame_basis")   .asInt().get(25, 0, std::nullopt);
         steps.imu_period           = parameter("sim.steps.imu_period")          .asInt().get(25, 0, std::nullopt);
@@ -189,7 +175,7 @@ public:
 
         bool start_paused = parameter("sim.start_paused").asBool().get(false);
         m->vis.global.realtime = parameter("sim.start_speed").asDouble().get(1.0);
-        double timing_measure_duration = parameter("timing_measure_duration").asDouble().get(0.4);
+        double timing_measure_duration = parameter("timing_measure_duration").asDouble().get(0.4, 0.01, 1.0);
 
         gui_thread = std::thread([this](bool start_paused){
             mjv_defaultCamera(&cam); mjv_defaultOption(&opt); mjv_defaultPerturb(&pert);
@@ -222,11 +208,12 @@ public:
                 for (uint32_t i = 0; i < 12; i++) d->qpos[m->jnt_qposadr[actuators[i].jid]] = actuators[i].initial_pos;
                 mj_forward(m, d);
 
-                if (dynamic_system) {if (!dynamic_walk.create()) { Log("ERROR: Failed to create Dynamic Walk System"); sim->mtx.unlock(); break;}}
-                else                 if (!static_walk.create())  { Log("ERROR: Failed to create Static Walk System");  sim->mtx.unlock(); break;}
+                if (!walk_system_manager.create(false)) {sim->mtx.unlock(); break;}
 
-                step_counter = 0; last_mpc_start_step = -steps.mpc_loop_period; current_mpc_delay = 0;
-                for (uint32_t i = 0; i < 4; i++) pd_rec[i] = joint_pd_values();
+                step_counter = 0;
+                last_mpc_start_step = steps.motor_feedback_delay - steps.mpc_loop_period;
+                current_mpc_delay = 0;
+                for (uint32_t i = 0; i < 4; i++) pd_on_hw[i] = joint_pd_values();
 
                 sim->measured_time = measured_rt = target_rt;
             }

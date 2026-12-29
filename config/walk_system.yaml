@@ -5,7 +5,7 @@ walk_system:
     ros.description_wait_tries : 5
     ros.pub_debug_data : True
 
-    dynamic_system : False
+    walk_system_type : "static"
     static_walk.always_stance_pd : True
     stance_amplitude : 0.001
 

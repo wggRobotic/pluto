@@ -8,6 +8,7 @@
 #include <std_msgs/msg/int32.hpp>
 #include <std_msgs/msg/float64_multi_array.hpp>
 #include <sensor_msgs/msg/joint_state.hpp>
+#include <sensor_msgs/msg/imu.hpp>
 #include <geometry_msgs/msg/twist_stamped.hpp>
 #include <geometry_msgs/msg/pose_stamped.hpp>
 #include <geometry_msgs/msg/pose_array.hpp>
@@ -37,6 +38,9 @@ public:
     rclcpp::Subscription<geometry_msgs::msg::PoseStamped>::SharedPtr pose_sub;
     common::Atomic<geometry_msgs::msg::TwistStamped> twist_msg; common::Atomic<geometry_msgs::msg::PoseStamped> pose_msg;
     double cmd_timeout;
+
+    rclcpp::Subscription<sensor_msgs::msg::Imu>::SharedPtr imu_sub;
+    common::Atomic<ImuData> imu_data;
 
     rclcpp::Publisher<std_msgs::msg::Float64>::SharedPtr walk_system_time_pub;
     std_msgs::msg::Float64 walk_system_time_msg;
@@ -111,6 +115,21 @@ public:
         twist_sub = node->template create_subscription<geometry_msgs::msg::TwistStamped>("cmd_vel_stamped", 1, 
             [this](geometry_msgs::msg::TwistStamped::ConstSharedPtr msg) {
                 if (rclcpp::Time(msg->header.stamp).seconds() + cmd_timeout > common::get_time()) twist_msg.set(*msg);
+            }
+        );
+
+        imu_sub = node->template create_subscription<sensor_msgs::msg::Imu>("imu", 1, 
+            [this](sensor_msgs::msg::Imu::ConstSharedPtr msg)
+            {
+                std::lock_guard<std::mutex> lock(imu_data.m);
+                
+                double time = rclcpp::Time(msg->header.stamp).seconds();
+                if (time < imu_data.value.time) return;
+
+                imu_data.value.time = time;
+                imu_data.value.orientation.setQuaternion(Eigen::Quaterniond(msg->orientation.w, msg->orientation.x, msg->orientation.y, msg->orientation.z));
+                imu_data.value.ang_vel = Eigen::Vector3d(msg->angular_velocity.x, msg->angular_velocity.y, msg->angular_velocity.z);
+                imu_data.value.lin_acc = Eigen::Vector3d(msg->linear_acceleration.x, msg->linear_acceleration.y, msg->linear_acceleration.z);
             }
         );
 
@@ -213,6 +232,7 @@ public:
 
     double get_gait_duration() override {return gait_duration.load();}
     std::string get_gait_type() override {return gait_type.get();}
+    ImuData get_imu_data() override { return imu_data.get(); } 
 
     void pub_walk_system_time(double time) override
     {

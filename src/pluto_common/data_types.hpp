@@ -2,6 +2,14 @@
 
 #include <sophus/se3.hpp>
 
+struct ImuData
+{
+    double time = 0;
+    Sophus::SO3d orientation;
+    Eigen::Vector3d ang_vel = Eigen::Vector3d::Zero();
+    Eigen::Vector3d lin_acc = Eigen::Vector3d::Zero();
+};
+
 struct TrajectoryPoint
 {
     Sophus::SE3d pose;

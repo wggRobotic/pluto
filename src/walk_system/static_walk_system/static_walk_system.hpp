@@ -1,6 +1,5 @@
 #pragma once
 
-#include <communicator.hpp>
 #include "../command_filter.hpp"
 #include "foot_trajectory_controller.hpp"
 #include "../mechanics_controller.hpp"
@@ -15,11 +14,7 @@ public:
         gait_scheduler(pm), cmd_filter(pm), trajectory_controller(pm), leg_controller(pm, &cfg), state_estimator(pm, &cfg) {}
 
     bool create();
-
-    std::array<joint_pd_values, 4> step(JointStates& js);
-
-    TrajectoryPoint imu;
-    void update_imu(const TrajectoryPoint& imu_data) {imu = imu_data;}
+    bool step(JointStates& js, ImuData& imu_data, std::array<joint_pd_values, 4>& pd_values_out);
 
     RobotConfig cfg;
     std::shared_ptr<Communicator> com;

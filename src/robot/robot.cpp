@@ -1,5 +1,4 @@
-#include <static_walk_system/static_walk_system.hpp>
-#include <dynamic_walk_system/dynamic_walk_system.hpp>
+#include <walk_system_manager.hpp>
 
 #include "steadywin_cmd.hpp"
 
@@ -11,23 +10,19 @@ class Robot : public Logger, ParameterSpace
 public:
     Robot(const std::shared_ptr<ParameterSpaceManager>& pm, const std::shared_ptr<Communicator>& com) :
         Logger("Robot"), ParameterSpace(pm),
-        com(com),
-        motor_cmd(pm),
-        static_walk(pm, com), dynamic_walk(pm, com) {}
+        com(com), motor_cmd(pm), walk_system_manager(pm, com) {}
 
     std::shared_ptr<Communicator> com;
     SteadywinCMD motor_cmd;
-    StaticWalkSystem static_walk; DynamicWalkSystem dynamic_walk;
+    WalkSystemManager walk_system_manager;
 
     void run()
     {
         signal(SIGINT, handle_sigint);
 
         bool dynamic_system = parameter("dynamic_system").asBool().get(false);
-        
-        if (dynamic_system) {if (!dynamic_walk.create()) return; }
-        else                {if (!static_walk.create()) return; }
 
+        if (!walk_system_manager.create(true)) return;
         if (!motor_cmd.create()) return;
 
         while (interrupt.load() == 0)
@@ -35,15 +30,19 @@ public:
             JointStates js;
             if (motor_cmd.read_feedback(js))
             {
-                std::array<joint_pd_values, 4> pd_values;
-                if (dynamic_system) pd_values = dynamic_walk.step(js);
-                else                pd_values = static_walk.step(js);
+                ImuData imu = com->get_imu_data();
+                if (imu.time > 0.0)
+                {
+                    std::array<joint_pd_values, 4> pd_values;
+                    if (!walk_system_manager.step(js, imu, pd_values)) break;
 
-                motor_cmd.write_commands(pd_values);
+                    motor_cmd.write_commands(pd_values);
+                }
             }
         }
 
         motor_cmd.destroy();
+        walk_system_manager.destroy();
     }
 };
 

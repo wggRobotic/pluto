@@ -15,8 +15,6 @@ bool StaticWalkSystem::create()
     cmd_filter.create();
     gait_scheduler.create();
 
-    imu = TrajectoryPoint();
-
     if (!trajectory_controller.create()) LOG_RETURN_FALSE("ERROR: Failed to create foot_trajectory_controller");
     if (!state_estimator.create()) LOG_RETURN_FALSE("ERROR: Failed to create state_estimator");
     if (!leg_controller.create()) LOG_RETURN_FALSE("ERROR: Failed to create leg_controller");
@@ -25,7 +23,7 @@ bool StaticWalkSystem::create()
     return true;
 }
 
-std::array<joint_pd_values, 4> StaticWalkSystem::step(JointStates& js)
+bool StaticWalkSystem::step(JointStates& js, ImuData& imu_data, std::array<joint_pd_values, 4>& pd_values_out)
 {
     com->pub_joint_state(js);
 
@@ -37,7 +35,7 @@ std::array<joint_pd_values, 4> StaticWalkSystem::step(JointStates& js)
         leg_joint_frames[i].q_dot    = js.legs[i].vel;
     }
 
-    leg_controller.update_mechanics(leg_joint_frames, imu.pose.so3().inverse() * Eigen::Vector3d(0.0, 0.0, -9.81));
+    leg_controller.update_mechanics(leg_joint_frames, imu_data.orientation.inverse() * Eigen::Vector3d(0.0, 0.0, -9.81));
 
     RobotCommand cmd = cmd_filter.filter_cmd(com->get_cmd());
     Sophus::SO3d cmd_orientation = Sophus::SO3d::rotY(cmd.pitch) * Sophus::SO3d::rotX(cmd.roll);
@@ -98,7 +96,7 @@ std::array<joint_pd_values, 4> StaticWalkSystem::step(JointStates& js)
         else pd_values[leg_i] = leg_controller.calc_for_swing_joint_pd(leg_i, jf_ref);
     }
 
-    TrajectoryPoint estimated_state = state_estimator.estimate_state(imu, leg_controller.mechanics, contact_trusts, js.time);
+    TrajectoryPoint estimated_state = state_estimator.estimate_state(imu_data, leg_controller.mechanics, contact_trusts, js.time);
 
     {
         TrajectoryPoint aligned_state; Sophus::SE3d estimate_to_aligned_pose;
@@ -126,5 +124,7 @@ std::array<joint_pd_values, 4> StaticWalkSystem::step(JointStates& js)
     com->pub_pd_values(pd_values, js.time);
     com->pub_trajectories(ref_foot_states, current_foot_states, js.time);
 
-    return pd_values;
+    pd_values_out = pd_values;
+
+    return true;
 }

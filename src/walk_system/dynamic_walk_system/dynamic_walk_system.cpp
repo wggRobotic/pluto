@@ -33,6 +33,7 @@ bool DynamicWalkSystem::create()
     joint_acc_filter_alpha  = parameter("joint_acc_filter_alpha").asDouble().get(0.25);
     robot_trajectory_dt     = parameter("planned_robot_trajectory.dt").asDouble().get(0.03);
     robot_trajectory_length = parameter("planned_robot_trajectory.length").asInt().get(12);
+    mpc_rate                = parameter("mpc_rate").asDouble().get(30.0, 10.0, 1000.0);
 
     for (uint32_t i = 0; i < 4; i++)
     {
@@ -40,7 +41,6 @@ bool DynamicWalkSystem::create()
         frame.ground_forces[i].setZero();
     }
     frame.last_js = JointStates();
-    imu = TrajectoryPoint();
 
     if (!swing_controller.create()) LOG_RETURN_FALSE("ERROR: Failed to create swing_trajectory_controller");
     if (!mpc_controller.create()) LOG_RETURN_FALSE("ERROR: Failed to create mpc_controller");
@@ -84,7 +84,7 @@ uint32_t DynamicWalkSystem::run_mpc()
     return iterations_took;
 }
 
-std::array<joint_pd_values, 4> DynamicWalkSystem::step(JointStates& js)
+bool DynamicWalkSystem::step(JointStates& js, ImuData& imu_data, std::array<joint_pd_values, 4>& pd_values_out)
 {
     com->pub_walk_system_time(js.time);
     com->pub_joint_state(js);
@@ -103,7 +103,7 @@ std::array<joint_pd_values, 4> DynamicWalkSystem::step(JointStates& js)
         leg_joint_frames[i].q_dotdot = frame.joint_acc_lpf[i];
     }
 
-    leg_controller.update_mechanics(leg_joint_frames, imu.pose.so3().inverse() * Eigen::Vector3d(0.0, 0.0, -9.81));
+    leg_controller.update_mechanics(leg_joint_frames, imu_data.orientation.inverse() * Eigen::Vector3d(0.0, 0.0, -9.81));
 
     RobotCommand cmd = cmd_filter.filter_cmd(com->get_cmd());
     {
@@ -120,7 +120,7 @@ std::array<joint_pd_values, 4> DynamicWalkSystem::step(JointStates& js)
     std::array<double, 4> contact_trusts;
     for (uint32_t i = 0; i < 4; i++) contact_trusts[i] = (gait_scheduler.legs[i].phase.stance ? 1.0 : 0.0);
 
-    TrajectoryPoint estimated_state = state_estimator.estimate_state(imu, leg_controller.mechanics, contact_trusts, js.time);
+    TrajectoryPoint estimated_state = state_estimator.estimate_state(imu_data, leg_controller.mechanics, contact_trusts, js.time);
 
     TrajectoryPoint aligned_state; Sophus::SE3d estimate_to_aligned_pose;
     aligned_state.pose.translation().z() = estimated_state.pose.translation().z();
@@ -201,5 +201,7 @@ std::array<joint_pd_values, 4> DynamicWalkSystem::step(JointStates& js)
     
     frame.last_js = js;
 
-    return pd_values;
+    pd_values_out = pd_values;
+
+    return true;
 }

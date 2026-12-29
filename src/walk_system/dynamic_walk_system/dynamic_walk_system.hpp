@@ -7,7 +7,6 @@
 #include "../robot_state_estimator.hpp"
 #include "../command_filter.hpp"
 #include "foot_contact_estimator.hpp"
-#include <communicator.hpp>
 
 class DynamicWalkSystem : public Logger, ParameterSpace
 {
@@ -22,15 +21,13 @@ public:
     void copy_to_mpc();
     void copy_from_mpc();
     uint32_t run_mpc();
+    double get_mpc_rate() {return mpc_rate;}
 
-    std::array<joint_pd_values, 4> step(JointStates& js);
+    bool step(JointStates& js, ImuData& imu_data, std::array<joint_pd_values, 4>& pd_values_out);
 
-    void update_imu(const TrajectoryPoint& imu_data) {imu = imu_data;}
-
+private:
     RobotConfig cfg;
     std::shared_ptr<Communicator> com;
-
-    TrajectoryPoint imu;
 
     GaitScheduler gait_scheduler;
     MPCController mpc_controller;
@@ -62,6 +59,6 @@ public:
     } mpc_frame;
 
 
-    double joint_acc_filter_alpha;  double robot_trajectory_dt;
+    double joint_acc_filter_alpha; double robot_trajectory_dt; double mpc_rate;
     uint32_t robot_trajectory_length;
 };

@@ -21,7 +21,7 @@ def main():
         "ros.description_wait_tries" : 3,
         "ros.pub_debug_data" : True,
 
-        "dynamic_system" : args.mpc,
+        "walk_system_type" : ("dynamic" if args.mpc else "static"),
         "static_walk.always_stance_pd" : True,
         "stance_amplitude" : 0.001,
 

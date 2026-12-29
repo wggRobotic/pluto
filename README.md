@@ -96,6 +96,41 @@ Other parts, such as the __pluto_controllers/WalkSystemController__ or the __Gaz
 This repo contains a `.vscode/launch.json` with GDB for the VSCode Debugger. 
 Start with F5 or in the debug section in the left sidebar.
 
+# Repository Structure
+```
+pluto/
+│
+├── .vscode/
+│   ├── launch.json/            # gdb debug configurations
+│   └── settings.json/          # plugin settings
+│
+├── config/                 # robot description, simulation files, parameters, rviz2 config etc.
+├── media/                  # images, videos, drawio files etc. for the documentation
+├── launch/                 # python scripts for launch specific apps
+├── ros2_ws/                # ros2_workspace for ros2 controller integration and rviz2 plugin
+│
+├── src/                    # source code
+│   ├── gazebo/                 # Gazebo plugins for the walk system / ros2 controller
+│   ├── mujoco/                 # MuJoCo simulation
+│   ├── pluto_common/           # common headers for the whole project
+│   ├── python/                 # python bindings for mujoco and robot libraries
+│   ├── robot/                  # App for on the real robot
+│   ├── ros_communicator/       # Communicator implementation with ros2
+│   ├── rsp/                    # urdf 1.2 compatible version of the ros2 robot state publisher
+│   └── walk_system/            # walk logic for pluto
+│
+├── build.sh                # build script for the whole project
+├── CMakeLists.txt
+│
+├── docker_rm.sh            # script clean up orphaned docker containers 
+├── docker-compose.yaml     # docker compose services
+├── dockerfile              # dockerfile for the whole project
+│
+├── .gitignore
+├── LICENSE                 # MIT License
+└── README.md               # this file
+```
+
 # ROS2 Integration
 
 ## Rviz2
@@ -124,6 +159,8 @@ Run `rviz2 -d config/pluto.rviz` to visualize robot state, its (estimated) frame
 <img src="media/dependency_tree.drawio.png" />
 
 ## ROS2 Topics
+
+(If you're on the Github repository page and this doesn't render correctly, try viewing this file from the file explorer)
 
 ### Subscriptions
 
@@ -162,3 +199,7 @@ Run `rviz2 -d config/pluto.rviz` to visualize robot state, its (estimated) frame
 |`/tf`|`tf2_msgs/msg/TFMessage`|frame transforms (chassis -> base_link and base_link -> world_estimate)|
 
 </sub>
+
+# TODO
+- copy steadywin driver from ros2 hardware interface
+- make imu message based and let walk system handle it

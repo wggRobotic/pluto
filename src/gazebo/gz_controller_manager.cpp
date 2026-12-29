@@ -4,6 +4,10 @@
 #include <gz/sim/Model.hh>
 #include <gz/sim/Joint.hh>
 #include <gz/plugin/Register.hh>
+#include <gz/msgs/imu.pb.h>
+#include <gz/transport/Node.hh>
+
+#include <sensor_msgs/msg/imu.hpp>
 
 #include <pluginlib/class_loader.hpp>
 #include <controller_interface/controller_interface.hpp>
@@ -85,6 +89,35 @@ public:
         });
 
         if (controller->on_init() != controller_interface::CallbackReturn::SUCCESS) return;
+
+        imu_publisher = controller->get_node()->create_publisher<sensor_msgs::msg::Imu>("imu", 1);
+    
+        if (!gazebo_node.Subscribe<gz::msgs::IMU>("imu", [this](const gz::msgs::IMU &in)
+        {
+            sensor_msgs::msg::Imu out;
+            out.header.stamp.sec = in.header().stamp().sec();
+            out.header.stamp.nanosec = in.header().stamp().nsec();
+            out.header.frame_id = "imu";
+        
+            if (in.has_orientation())
+            {
+                out.orientation.x = in.orientation().x();
+                out.orientation.y = in.orientation().y();
+                out.orientation.z = in.orientation().z();
+                out.orientation.w = in.orientation().w();
+            }
+        
+            out.angular_velocity.x = in.angular_velocity().x();
+            out.angular_velocity.y = in.angular_velocity().y();
+            out.angular_velocity.z = in.angular_velocity().z();
+        
+            out.linear_acceleration.x = in.linear_acceleration().x();
+            out.linear_acceleration.y = in.linear_acceleration().y();
+            out.linear_acceleration.z = in.linear_acceleration().z();
+        
+            imu_publisher->publish(out);
+
+        })) { gzerr << "Could not subscribe to gazebo topic 'imu'\n"; return;}
 
         // ignore
         controller->state_interface_configuration();
@@ -208,6 +241,9 @@ private:
 
     double last_control_frame_time = -1, control_dt;
     double max_torque;
+
+    rclcpp::Publisher<sensor_msgs::msg::Imu>::SharedPtr imu_publisher;
+    gz::transport::Node gazebo_node;
 
     pluginlib::ClassLoader<controller_interface::ControllerInterface> loader;
     std::shared_ptr<controller_interface::ControllerInterface> controller;
