@@ -7,6 +7,30 @@ This repo contains all the software of pluto's walking system as well as a simul
 
 <img width="48%" src="media/rviz.png" /> <img width="48%" src="media/mujoco.png" />
 
+# Table of Contents
+
+## Table of Contents
+
+- [Usage](#usage)
+- [Setup](#setup)
+    - [Docker](#docker)
+    - [Native](#native)
+        - [Dependencies](#dependencies)
+        - [Debugging](#debugging)
+- [Repository Structure](#repository-structure)
+- [Robot model frame tree](#robot-model-frame-tree)
+- [Software Architecture](#software-architecture)
+    - [Dynamic Walk System (MPC-based)](#dynamic-walk-system-mpc-based)
+    - [Dependency Tree](#dependency-tree)
+- [ROS2 Integration](#ros2-integration)
+    - [Packages](#packages)
+        - [pluto_rviz_plugins](#pluto_rviz_plugins)
+        - [pluto_controllers](#pluto_controllers)
+    - [Topics](#topics)
+        - [Subscriptions](#subscriptions)
+        - [Publishers](#publishers)
+- [TODO](#todo)
+
 # Usage
 
 __ros2 robot state publisher__
@@ -92,7 +116,7 @@ You also need ros2 installed, this project was developed with jazzy.
 
 Other parts, such as the __pluto_controllers/WalkSystemController__ or the __Gazebo Plugin__ depend on the appropriate ros2 control and gazebo development libraries.
 
-## Debugging
+### Debugging
 This repo contains a `.vscode/launch.json` with GDB for the VSCode Debugger. 
 Start with F5 or in the debug section in the left sidebar.
 
@@ -131,17 +155,7 @@ pluto/
 └── README.md               # this file
 ```
 
-# ROS2 Integration
-
-## Rviz2
-
-Run `rviz2 -d config/pluto.rviz` to visualize robot state, its (estimated) frame in the world and the planned swing trajectories. You need to have the `pluto_rviz_plugins` package installed.
-
-## ros2 control
-
-`ros2_ws/src/pluto_controllers` conatins a ros2 control controller wrapper of the control stack.
-
-# Robot model frame Tree
+# Robot model frame tree
 <div align="center">
 <img width="40%" src="media/urdf_tree.drawio.png" />
 <div\>
@@ -158,7 +172,25 @@ Run `rviz2 -d config/pluto.rviz` to visualize robot state, its (estimated) frame
 
 <img src="media/dependency_tree.drawio.png" />
 
-## ROS2 Topics
+# ROS2 Integration
+
+## Packages
+
+Located in `ros2_ws/src/`
+
+### pluto_rviz_plugins
+
+Contains an rviz2 plugin to visualize pluto better than with the default plugins.
+
+Run `rviz2 -d config/pluto.rviz` to visualize robot state, its (estimated) frame in the world and the planned swing trajectories.
+
+### pluto_controllers
+
+Contains a ros2 control controller wrapper of the walk system.
+
+## Topics
+
+These are the topics interacted with by the `ros_communicator`
 
 (If you're on the Github repository page and this doesn't render correctly, try viewing this file from the file explorer)
 
