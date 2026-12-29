@@ -119,6 +119,10 @@ Run `rviz2 -d config/pluto.rviz` to visualize robot state, its (estimated) frame
 
 <img src="media/architecture.drawio.png" />
 
+## Dependency Tree
+
+<img src="media/dependency_tree.drawio.png" />
+
 ## ROS2 Topics
 
 ### Subscriptions

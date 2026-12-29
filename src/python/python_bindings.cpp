@@ -2,7 +2,7 @@
 #include <pybind11/stl.h>
 
 #include <sstream>
-#include <pluto_common.hpp>
+#include <ros_communicator.hpp>
 
 class ParameterSpaceManagerPY : public ParameterSpaceManager
 {
@@ -140,18 +140,22 @@ public:
     pybind11::dict dict;
 };
 
-void robot_main(const std::shared_ptr<ParameterSpaceManager>& pm);
+void robot_main(const std::shared_ptr<ParameterSpaceManager>& pm, const std::shared_ptr<Communicator>& com);
 
 void run_robot(const pybind11::dict& parameters)
 {
-    robot_main(std::make_shared<ParameterSpaceManagerPY>(parameters, ""));
+    auto pm = std::make_shared<ParameterSpaceManagerPY>(parameters, "");
+    auto com = ROSCommunicator::construct(pm);
+    if (com) robot_main(pm, com);
 }
 
-void sim_main(const std::shared_ptr<ParameterSpaceManager>& pm);
+void sim_main(const std::shared_ptr<ParameterSpaceManager>& pm, const std::shared_ptr<Communicator>& com);
 
 void run_sim(const pybind11::dict& parameters)
 {
-    sim_main(std::make_shared<ParameterSpaceManagerPY>(parameters, ""));
+    auto pm = std::make_shared<ParameterSpaceManagerPY>(parameters, "");
+    auto com = ROSCommunicator::construct(pm);
+    if (com) sim_main(pm, com);
 }
 
 PYBIND11_MODULE(pluto, m)

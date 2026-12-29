@@ -1,6 +1,6 @@
 #pragma once
 
-#include "communicator.hpp"
+#include <communicator.hpp>
 #include "../command_filter.hpp"
 #include "foot_trajectory_controller.hpp"
 #include "../mechanics_controller.hpp"

@@ -7,7 +7,7 @@
 #include "../robot_state_estimator.hpp"
 #include "../command_filter.hpp"
 #include "foot_contact_estimator.hpp"
-#include "communicator.hpp"
+#include <communicator.hpp>
 
 class DynamicWalkSystem : public Logger, ParameterSpace
 {

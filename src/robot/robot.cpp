@@ -1,6 +1,5 @@
 #include <static_walk_system/static_walk_system.hpp>
 #include <dynamic_walk_system/dynamic_walk_system.hpp>
-#include <ros_communicator.hpp>
 
 #include "steadywin_cmd.hpp"
 
@@ -10,16 +9,15 @@ static void handle_sigint(int sig) {printf("Caught interrupt, exiting ... \n"); 
 class Robot : public Logger, ParameterSpace
 {
 public:
-    Robot(const std::shared_ptr<ParameterSpaceManager>& pm) :
+    Robot(const std::shared_ptr<ParameterSpaceManager>& pm, const std::shared_ptr<Communicator>& com) :
         Logger("Robot"), ParameterSpace(pm),
-        com(std::make_shared<ROSCommunicator<rclcpp::Node>>(pm, nullptr)),
+        com(com),
         motor_cmd(pm),
         static_walk(pm, com), dynamic_walk(pm, com) {}
 
     std::shared_ptr<Communicator> com;
     SteadywinCMD motor_cmd;
     StaticWalkSystem static_walk; DynamicWalkSystem dynamic_walk;
-
 
     void run()
     {
@@ -49,8 +47,8 @@ public:
     }
 };
 
-void robot_main(const std::shared_ptr<ParameterSpaceManager>& pm)
+void robot_main(const std::shared_ptr<ParameterSpaceManager>& pm, const std::shared_ptr<Communicator>& com)
 {
-    Robot robot(pm);
+    Robot robot(pm, com);
     robot.run();
 }

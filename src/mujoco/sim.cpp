@@ -1,6 +1,5 @@
 #include <static_walk_system/static_walk_system.hpp>
 #include <dynamic_walk_system/dynamic_walk_system.hpp>
-#include <ros_communicator.hpp>
 
 #include <mujoco/mujoco.h>
 #include <simulate/glfw_adapter.h>
@@ -12,6 +11,13 @@ static void handle_sigint(int sig) {printf("Caught interrupt, exiting ... \n"); 
 class Simulator : public Logger, ParameterSpace
 {
 public:
+    Simulator(const std::shared_ptr<ParameterSpaceManager>& pm, const std::shared_ptr<Communicator>& com) :
+        Logger("simulator"), ParameterSpace(pm), com(com), static_walk(pm, com), dynamic_walk(pm, com) {}
+
+    std::shared_ptr<Communicator> com;
+    StaticWalkSystem static_walk;
+    DynamicWalkSystem dynamic_walk;
+
     std::thread gui_thread;
     mjvCamera cam; mjvOption opt; mjvPerturb pert;
 
@@ -19,11 +25,8 @@ public:
 
     std::unique_ptr<mujoco::SimulateMod> sim;
     std::atomic<bool> sim_created{false};
-
-    std::shared_ptr<StaticWalkSystem> static_walk;
-    std::shared_ptr<DynamicWalkSystem> dynamic_walk;
+    
     bool dynamic_system;
-    std::shared_ptr<Communicator> com;
 
     struct {
         int32_t history_save_period, physics_frame_basis, click_frame_basis;
@@ -57,8 +60,8 @@ public:
 
         if (step_counter % steps.imu_period == steps.imu_delay)
         {
-            if (dynamic_system) dynamic_walk->update_imu(imu_data);
-            else                 static_walk->update_imu(imu_data);
+            if (dynamic_system) dynamic_walk.update_imu(imu_data);
+            else                 static_walk.update_imu(imu_data);
         }
 
         if (step_counter % steps.motor_loop_period == 0)
@@ -74,22 +77,22 @@ public:
         if (dynamic_system) if (step_counter - last_mpc_start_step >= current_mpc_delay && current_mpc_delay != 0)
         {
             current_mpc_delay = 0;
-            dynamic_walk->copy_from_mpc();
+            dynamic_walk.copy_from_mpc();
         }
 
         if (step_counter % steps.motor_loop_period == steps.motor_feedback_delay)
         {
             joint_states.time = d->time;
 
-            if (dynamic_system) pd = dynamic_walk->step(joint_states);
-            else                pd =  static_walk->step(joint_states);
+            if (dynamic_system) pd = dynamic_walk.step(joint_states);
+            else                pd =  static_walk.step(joint_states);
         }
 
         if (dynamic_system) if (step_counter - last_mpc_start_step >= steps.mpc_loop_period && current_mpc_delay == 0)
         {
             last_mpc_start_step = step_counter;
-            dynamic_walk->copy_to_mpc();
-            current_mpc_delay = steps.mpc_base_delay + steps.mpc_iteration_delay * dynamic_walk->run_mpc() + 1;
+            dynamic_walk.copy_to_mpc();
+            current_mpc_delay = steps.mpc_base_delay + steps.mpc_iteration_delay * dynamic_walk.run_mpc() + 1;
         }
 
         if (step_counter % steps.motor_loop_period == steps.motor_feedback_delay + steps.control_frame_delay + steps.motor_command_delay)
@@ -109,8 +112,6 @@ public:
         step_counter++;
     }
 
-    Simulator(const std::shared_ptr<ParameterSpaceManager>& pm) : Logger("simulator"), ParameterSpace(pm) {}
-
     bool init()
     {
         dynamic_system = parameter("dynamic_system").asBool().get(false);
@@ -129,11 +130,6 @@ public:
         steps.mpc_iteration_delay  = parameter("sim.steps.mpc_iteration_delay") .asInt().get(2,  0, std::nullopt);
 
         dt = parameter("sim.dt").asDouble().get(0.001, 0.0, 0.1);
-
-        com = std::make_shared<ROSCommunicator<rclcpp::Node>>(pm, nullptr);
-
-        if (dynamic_system) dynamic_walk = std::make_shared<DynamicWalkSystem>(pm, com);
-        else                static_walk  = std::make_shared<StaticWalkSystem> (pm, com);
 
         Log("MuJoCo version %s", mj_versionString());
         if (mjVERSION_HEADER != mj_version()) LOG_RETURN_FALSE("Headers and library have different versions");
@@ -226,8 +222,8 @@ public:
                 for (uint32_t i = 0; i < 12; i++) d->qpos[m->jnt_qposadr[actuators[i].jid]] = actuators[i].initial_pos;
                 mj_forward(m, d);
 
-                if (dynamic_system) {if (!dynamic_walk->create()) { Log("ERROR: Failed to create Dynamic Walk System"); sim->mtx.unlock(); break;}}
-                else if (!static_walk->create()) { Log("ERROR: Failed to create Static Walk System"); sim->mtx.unlock(); break;}
+                if (dynamic_system) {if (!dynamic_walk.create()) { Log("ERROR: Failed to create Dynamic Walk System"); sim->mtx.unlock(); break;}}
+                else                 if (!static_walk.create())  { Log("ERROR: Failed to create Static Walk System");  sim->mtx.unlock(); break;}
 
                 step_counter = 0; last_mpc_start_step = -steps.mpc_loop_period; current_mpc_delay = 0;
                 for (uint32_t i = 0; i < 4; i++) pd_rec[i] = joint_pd_values();
@@ -302,8 +298,8 @@ public:
 };
 
 
-void sim_main(const std::shared_ptr<ParameterSpaceManager>& pm)
+void sim_main(const std::shared_ptr<ParameterSpaceManager>& pm, const std::shared_ptr<Communicator>& com)
 {
-    Simulator sim(pm);
+    Simulator sim(pm, com);
     sim.run();
 }

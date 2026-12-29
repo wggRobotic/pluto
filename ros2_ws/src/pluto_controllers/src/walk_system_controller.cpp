@@ -102,7 +102,9 @@ public:
     controller_interface::CallbackReturn on_init() override
     {
         pm = std::make_shared<ParameterSpaceManagerROS>(get_node().get(), "", "");
-        com = std::make_shared<ROSCommunicator<rclcpp_lifecycle::LifecycleNode>>(pm, get_node());
+        com = ROSCommunicator::construct_from_lifecycle_node(pm, get_node());
+        if (!com) return controller_interface::CallbackReturn::ERROR;
+
         dynamic_system = ParameterSpace(pm).parameter("dynamic_system").asBool().get(false);
 
         auto joint_names = ParameterSpace(pm).parameter("joint_names").asStringArray().getStrict(12, 12);
